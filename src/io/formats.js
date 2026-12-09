@@ -15,7 +15,7 @@
 import { npyToNifti, rawToNifti } from "./raw-reader.js";
 
 export const IMAGE_EXTENSIONS = [".nii", ".nii.gz", ".npy", ".raw"];
-export const MODEL_EXTENSIONS = [".vtp", ".stl", ".vtk"];  // .vtk: legacy PolyData
+export const MODEL_EXTENSIONS = [".vtp", ".stl", ".vtk", ".ves"];  // .vtk: legacy PolyData; .ves: vessel tree
 
 // Default model colours and mask colour maps, used in turn when no colour is given.
 const MODEL_COLORS = [[255, 200, 60], [80, 200, 255], [230, 80, 80], [120, 220, 120], [200, 130, 255]];
@@ -85,8 +85,10 @@ export async function loadFile(view, src, { kind, askRaw, ...opts } = {}) {
   }
   if (kind === "model") {
     if (!MODEL_EXTENSIONS.includes(ext)) throw new Error(`${name}: a model must be ${MODEL_EXTENSIONS.join(", ")}`);
-    const color = opts.color ?? MODEL_COLORS[nextColor++ % MODEL_COLORS.length];
-    return view.loadModel(src, { ...opts, color });
+    // .ves: the colour written in the file wins; the palette colour is used if the file has none
+    const palette = opts.color ? null : MODEL_COLORS[nextColor++ % MODEL_COLORS.length];
+    if (ext === ".ves") return view.loadModel(src, { ...opts, fallbackColor: palette });
+    return view.loadModel(src, { ...opts, color: opts.color ?? palette });
   }
   const all = [...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS].join(", ");
   throw new Error(`${name}: unsupported format (supported: ${all})`);

@@ -14,6 +14,7 @@
 
 import { Niivue, NVImage, NVMesh, NVMeshLayerDefaults, SLICE_TYPE, SHOW_RENDER } from "@niivue/niivue";
 import { readVtp } from "../io/vtk-reader.js";
+import { readVes } from "../io/ves-reader.js";
 import { fileName, extension } from "../io/formats.js";
 
 const LAYOUTS = ["hero", "grid", "3d", "2d"];
@@ -107,7 +108,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
   patchSliceRenderShader(nv);
 
   // id -> { id, name, type, obj, data, visible, opacity, color, colormap, scalar }
-  //   obj: NVImage / NVMesh; data: { name: Float32Array } point scalars of a model (.vtp)
+  //   obj: NVImage / NVMesh; data: { name: Float32Array } point scalars of a model (.vtp, .ves)
   const layers = new Map();
   let counter = 0;
 
@@ -195,23 +196,28 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     return addLayer("mask", name, vol, { opacity, colormap: color });
   }
 
-  async function loadModel(src, { color = [255, 255, 255], opacity = 1, scalar = null,
+  // color: [r, g, b] 0-255; default: the colour in a .ves file, else fallbackColor, else white
+  async function loadModel(src, { color = null, fallbackColor = null, opacity = 1, scalar = null,
                                   colormap = "warm", name } = {}) {
     name ??= fileName(src);
-    const rgba255 = new Uint8Array([...color.slice(0, 3), 255]);
+    const ext = extension(name);
     let mesh;
     let data = {};
-    if (extension(name) === ".vtp") {
-      const vtp = readVtp(await readBuffer(src));
-      data = vtp.scalars;
+    if (ext === ".vtp" || ext === ".ves") {
+      const buffer = await readBuffer(src);
+      const geom = ext === ".vtp" ? readVtp(buffer) : readVes(new TextDecoder().decode(buffer));
+      data = geom.scalars;
       if (scalar && !data[scalar]) {
         throw new Error(`${name}: no point scalar "${scalar}" (have: ${Object.keys(data).join(", ") || "none"})`);
       }
-      mesh = new NVMesh(vtp.points, vtp.triangles, name, rgba255, opacity, true, nv.gl);
+      color ??= geom.color ?? fallbackColor ?? [255, 255, 255];
+      const rgba255 = new Uint8Array([...color.slice(0, 3), 255]);
+      mesh = new NVMesh(geom.points, geom.triangles, name, rgba255, opacity, true, nv.gl);
       mesh.updateMesh(nv.gl);
     } else {
-      if (scalar) throw new Error(`${name}: scalar colouring is supported for .vtp only`);
-      const opts = { gl: nv.gl, name, rgba255, opacity };
+      if (scalar) throw new Error(`${name}: scalar colouring is supported for .vtp and .ves only`);
+      color ??= fallbackColor ?? [255, 255, 255];
+      const opts = { gl: nv.gl, name, rgba255: new Uint8Array([...color.slice(0, 3), 255]), opacity };
       mesh = typeof src === "string"
         ? await NVMesh.loadFromUrl({ url: src, ...opts })
         : await NVMesh.loadFromFile({ file: src, ...opts });

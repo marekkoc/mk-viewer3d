@@ -34,7 +34,7 @@ function el(tag, props = {}, ...children) {
 const OPEN_BUTTONS = [
   ["+ Image", "image", ".nii,.gz,.npy,.raw"],
   ["+ Mask", "mask", ".nii,.gz,.npy,.raw"],
-  ["+ Model", "model", ".vtp,.stl,.vtk"],
+  ["+ Model", "model", ".vtp,.stl,.vtk,.ves"],
 ];
 
 function openButtons(onOpen) {
