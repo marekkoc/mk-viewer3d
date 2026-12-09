@@ -5,6 +5,8 @@ Outputs (data/ is not in git):
 - bg01cm_x1_vessels_mask.nii.gz: bg01 vessel mask (copy of bg01/bg01cm_x1_vef_0o50_1o75q_tho14.nii.gz)
 - vessels_bg01.vtp: smoothed surface of the bg01 vessel mask, world mm (NIfTI affine)
 - tree_normal01.vtp: tubes of the normal01 vessel tree, point scalar radius_mm
+- t2_tse_tra_2mm.nii.gz: MR (T2 TSE) of a 3D-printed phantom (copy of t2_tse/t2_tse_tra_2mm.nii.gz)
+- voxels3.vtk: surface of three voxels, legacy VTK PolyData (copy of voxels3/voxels3-bin.vtk)
 - samples.json: list of the files above for the "Samples" section of the viewer
   ([{"file", "kind", "title"}], kind: image | mask | model)
 
@@ -36,6 +38,8 @@ SAMPLES = [
     ("bg01cm_x1_vessels_mask.nii.gz", "mask", "bg01 vessel mask"),
     ("vessels_bg01.vtp", "model", "bg01 vessel surface"),
     ("tree_normal01.vtp", "model", "normal01 vessel tree (radius_mm)"),
+    ("t2_tse_tra_2mm.nii.gz", "image", "phantom MR, T2 TSE transversal"),
+    ("voxels3.vtk", "model", "three voxels (legacy .vtk)"),
 ]
 
 
@@ -146,6 +150,11 @@ def main():
     write_vtp(tree, out / "tree_normal01.vtp")
     r = tree.GetPointData().GetArray("radius_mm").GetRange()
     print(f"tree_normal01.vtp: {tree.GetNumberOfPoints()} points, radius_mm {r[0]:.3f}-{r[1]:.3f}")
+
+    for name, copy in [("t2_tse/t2_tse_tra_2mm.nii.gz", "t2_tse_tra_2mm.nii.gz"),
+                       ("voxels3/voxels3-bin.vtk", "voxels3.vtk")]:
+        shutil.copy2(src / name, out / copy)
+        print(copy)
 
     samples = [{"file": f, "kind": k, "title": t} for f, k, t in SAMPLES]
     missing = [s["file"] for s in samples if not (out / s["file"]).exists()]
