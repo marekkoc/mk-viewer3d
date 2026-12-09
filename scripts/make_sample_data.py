@@ -5,6 +5,8 @@ Outputs (data/ is not in git):
 - bg01cm_x1_vessels_mask.nii.gz: bg01 vessel mask (copy of bg01/bg01cm_x1_vef_0o50_1o75q_tho14.nii.gz)
 - vessels_bg01.vtp: smoothed surface of the bg01 vessel mask, world mm (NIfTI affine)
 - tree_normal01.vtp: tubes of the normal01 vessel tree, point scalar radius_mm
+- samples.json: list of the files above for the "Samples" section of the viewer
+  ([{"file", "kind", "title"}], kind: image | mask | model)
 
 Run in the mk_vtk Python environment (nibabel, numpy, vtk):
     /path/to/mk_vtk/.venv/bin/python scripts/make_sample_data.py \
@@ -16,6 +18,7 @@ Updated: 2026.12.09
 """
 import argparse
 import gzip
+import json
 import os
 import shutil
 from pathlib import Path
@@ -26,6 +29,14 @@ import vtk
 from vtk.util import numpy_support as ns
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# data/samples.json, in this order in the viewer: (file, kind, title)
+SAMPLES = [
+    ("bg01cm_x1.nii.gz", "image", "bg01 brain image crop with vessels"),
+    ("bg01cm_x1_vessels_mask.nii.gz", "mask", "bg01 vessel mask"),
+    ("vessels_bg01.vtp", "model", "bg01 vessel surface"),
+    ("tree_normal01.vtp", "model", "normal01 vessel tree (radius_mm)"),
+]
 
 
 def write_vtp(poly, path):
@@ -135,6 +146,13 @@ def main():
     write_vtp(tree, out / "tree_normal01.vtp")
     r = tree.GetPointData().GetArray("radius_mm").GetRange()
     print(f"tree_normal01.vtp: {tree.GetNumberOfPoints()} points, radius_mm {r[0]:.3f}-{r[1]:.3f}")
+
+    samples = [{"file": f, "kind": k, "title": t} for f, k, t in SAMPLES]
+    missing = [s["file"] for s in samples if not (out / s["file"]).exists()]
+    if missing:
+        raise RuntimeError(f"samples.json lists missing files: {missing}")
+    (out / "samples.json").write_text(json.dumps(samples, indent=2) + "\n")
+    print(f"samples.json: {len(samples)} files")
 
 
 if __name__ == "__main__":

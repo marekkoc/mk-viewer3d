@@ -90,11 +90,14 @@ function patchSliceRenderShader(nv) {
   shader.uniforms = uniforms;
 }
 
-export async function createVolumeView(canvas, { layout = "hero", render3d = "planes",
+export async function createVolumeView(canvas, { layout = "hero", render3d = "planes", crosshair3d = false,
                                                  backColor = [0.07, 0.07, 0.07, 1] } = {}) {
   const nv = new Niivue({
     backColor,
-    show3Dcrosshair: true,
+    show3Dcrosshair: crosshair3d,  // 3D crosshair: off by default, see setCrosshair3d()
+    // 3D crosshair radius: 0.5% of the scene size (default "voxels": half a voxel with an image,
+    // but 1 mm or 2% of the scene with models only - thicker than thin vessels)
+    crosshairWidthUnit: "percent",
     isOrientCube: true,
     multiplanarShowRender: SHOW_RENDER.ALWAYS,
     meshThicknessOn2D: 1,  // in 2D, draw meshes only within 1 mm of the slice
@@ -108,11 +111,23 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
   const layers = new Map();
   let counter = 0;
 
+  // NiiVue rebuilds its 3D crosshair only when the crosshair moves; after layers change the
+  // scene size (and so the crosshair radius and length) may differ: drop it to rebuild it.
+  function resetCrosshair3D() {
+    const c = nv.crosshairs3D;
+    if (!c) return;
+    nv.gl.deleteBuffer(c.indexBuffer);
+    nv.gl.deleteBuffer(c.vertexBuffer);
+    nv.crosshairs3D = null;
+  }
+
   function addLayer(type, name, obj, props) {
     const id = `${type}-${++counter}`;
     layers.set(id, { id, name, type, obj, data: {}, visible: true, color: null, colormap: null,
                      scalar: null, ...props });
     updateColorbars();
+    resetCrosshair3D();
+    nv.drawScene();
     return id;
   }
 
@@ -238,6 +253,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     else nv.removeVolume(layer.obj);
     layers.delete(id);
     updateColorbars();
+    resetCrosshair3D();
     nv.drawScene();
   }
 
@@ -250,6 +266,11 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     nv.opts.multiplanarShowRender = name === "2d" ? SHOW_RENDER.NEVER : SHOW_RENDER.ALWAYS;
     nv.opts.heroImageFraction = name === "hero" ? HERO_FRACTION : 0;
     nv.setSliceType(SLICE_TYPE.MULTIPLANAR);
+  }
+
+  function setCrosshair3d(on) {
+    nv.opts.show3Dcrosshair = Boolean(on);
+    nv.drawScene();
   }
 
   async function setRender3d(mode) {
@@ -269,6 +290,8 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     removeLayer,
     setLayout,
     setRender3d,
+    setCrosshair3d,
+    crosshair3d: () => nv.opts.show3Dcrosshair,
     // [{ id, name, type, visible, opacity, color, colormap, scalar, scalars }]
     //   color, scalar, scalars (point scalar names): models; a model with scalar = null has a solid colour
     layers: () => [...layers.values()].map(({ obj, data, ...info }) => ({ ...info, scalars: Object.keys(data) })),

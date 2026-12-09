@@ -7,6 +7,9 @@
 //                                   { onOpen: (kind, files) => ... });  // + Image / + Mask / + Model
 //   panel.refresh();   // after layers were added or removed
 //
+// With onOpen, a "Samples" list from data/samples.json (option samplesUrl; written by
+// scripts/make_sample_data.py) loads test files with one click.
+//
 // Created: 2026.12.09
 // Updated: 2026.12.09
 
@@ -48,6 +51,42 @@ function openButtons(onOpen) {
     box.append(button, input);
   }
   return box;
+}
+
+// "Samples": test files listed in samplesUrl ([{ file, kind, title }], file relative to that URL);
+// a click loads the file as its kind. No list (e.g. data/ not filled) -> no section.
+async function samplesSection(samplesUrl, onOpen) {
+  let samples;
+  try {
+    const res = await fetch(samplesUrl);
+    if (!res.ok) return null;
+    samples = await res.json();
+  } catch {
+    return null;
+  }
+  const base = new URL(samplesUrl, location.href);
+  const box = el("details", { className: "samples" }, el("summary", { textContent: `Samples (${samples.length})` }));
+  for (const { file, kind, title } of samples) {
+    const url = new URL(file, base).href;
+    const b = el("button", { type: "button", className: "sample", title: `${kind}: ${file}` },
+      el("span", { textContent: title ?? file }), el("span", { className: "sample-kind", textContent: kind }));
+    b.onclick = () => onOpen(kind, [url]);
+    box.append(b);
+  }
+  return box;
+}
+
+// Toggle of the 3D crosshair: an icon button, pressed while the crosshair is shown.
+const CROSSHAIR_ICON = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5">
+  <circle cx="8" cy="8" r="4.5"/><path d="M8 1v4M8 11v4M1 8h4M11 8h4"/></svg>`;
+
+function crosshairButton(view) {
+  const b = el("button", { type: "button", className: "icon-toggle", title: "3D crosshair" });
+  b.innerHTML = CROSSHAIR_ICON;
+  const show = () => { b.classList.toggle("on", view.crosshair3d()); b.setAttribute("aria-pressed", view.crosshair3d()); };
+  b.onclick = () => { view.setCrosshair3d(!view.crosshair3d()); show(); };
+  show();
+  return b;
 }
 
 function colormapSelect(view, current, onChange) {
@@ -109,11 +148,15 @@ function layerRow(view, layer, refresh) {
     controls, colourBy, swatches);
 }
 
-export function createLayersPanel(container, view, { onOpen = null } = {}) {
+export function createLayersPanel(container, view, { onOpen = null, samplesUrl = "data/samples.json" } = {}) {
+  let samples = null;  // built once, so its open / closed state survives refresh()
+  if (onOpen && samplesUrl) samplesSection(samplesUrl, onOpen).then(box => { samples = box; refresh(); });
+
   function refresh() {
     const layers = view.layers();
     container.replaceChildren(
-      onOpen ? openButtons(onOpen) : "",
+      el("div", { className: "open-buttons" }, ...(onOpen ? openButtons(onOpen).childNodes : []), crosshairButton(view)),
+      samples ?? "",
       el("h2", { textContent: "Layers" }),
       ...(layers.length ? layers.map(l => layerRow(view, l, refresh)) : [el("p", { className: "empty", textContent: "no layers" })]));
   }
