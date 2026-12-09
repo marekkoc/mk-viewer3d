@@ -17,7 +17,7 @@ const MASK_COLORMAPS = ["red", "green", "blue"];
 let nextColor = 0;
 let nextMaskColor = 0;
 
-// "mask" as a separate word: brain_mask.nii.gz, mask-vessels.nii, bg01.mask.nii.gz
+// "mask" as a separate word: brain_mask.nii.gz, mask-liver.nii, scan.mask.nii.gz
 const MASK_NAME = /(^|[_.-])mask([_.-]|$)/i;
 
 export function fileName(src) {

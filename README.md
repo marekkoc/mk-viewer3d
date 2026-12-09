@@ -34,8 +34,8 @@ import { createVolumeView } from "./src/views/volume-view.js";
 
 const view = await createVolumeView(canvas, { layout: "hero", render3d: "planes" });
 
-const img = await view.loadImage("data/bg01cm_x1.nii.gz", { colormap: "gray" });   // URL or File
-const tree = await view.loadModel("data/tree_normal01.vtp",
+const img = await view.loadImage("data/image.nii.gz", { colormap: "gray" });   // URL or File
+const tree = await view.loadModel("data/model.vtp",
                                   { scalar: "radius_mm", colormap: "warm" });      // .vtp, .stl, ...
 
 view.setLayer(tree, { opacity: 0.5 });          // visible, opacity, color, colormap

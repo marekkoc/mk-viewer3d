@@ -1,6 +1,6 @@
 // Page glue for index.html: one volume view, files from ?file=... and drag-and-drop.
 //
-//   index.html?file=data/bg01cm_x1.nii.gz&mask=data/bg01cm_x1_vessels_mask.nii.gz&file=data/vessels_bg01.vtp
+//   index.html?file=data/image.nii.gz&mask=data/image_mask.nii.gz&file=data/model.vtp
 //
 // ?mask= forces a NIfTI file to be a mask; dropped files are masks when "mask" is a word in the name.
 // Images are loaded first, then masks, then models, so the scene does not depend on the file order.

@@ -1,9 +1,9 @@
 // Volume view: a thin wrapper around one NiiVue canvas (2D slices + 3D render).
 //
 //   const view = await createVolumeView(canvas, { layout: "hero", render3d: "planes" });
-//   const img = await view.loadImage("data/bg01cm_x1.nii.gz", { colormap: "gray" });
-//   const mask = await view.loadMask("data/bg01cm_x1_vessels_mask.nii.gz", { color: "red" });
-//   const m = await view.loadModel("data/vessels_bg01.vtp", { color: [255, 200, 60] });
+//   const img = await view.loadImage("data/image.nii.gz", { colormap: "gray" });
+//   const mask = await view.loadMask("data/image_mask.nii.gz", { color: "red" });
+//   const m = await view.loadModel("data/model.vtp", { color: [255, 200, 60] });
 //   view.setLayer(m, { opacity: 0.5 });
 //   view.niivue;  // raw NiiVue instance (escape hatch)
 //
@@ -96,7 +96,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     backColor,
     show3Dcrosshair: crosshair3d,  // 3D crosshair: off by default, see setCrosshair3d()
     // 3D crosshair radius: 0.5% of the scene size (default "voxels": half a voxel with an image,
-    // but 1 mm or 2% of the scene with models only - thicker than thin vessels)
+    // but 1 mm or 2% of the scene with models only - thicker than thin structures)
     crosshairWidthUnit: "percent",
     isOrientCube: true,
     multiplanarShowRender: SHOW_RENDER.ALWAYS,

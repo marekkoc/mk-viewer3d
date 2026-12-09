@@ -5,7 +5,7 @@
 //   triangles: Uint32Array, 3 point indices per triangle (polygons fanned, strips unrolled)
 //   scalars:   { name: Float32Array } - point data arrays with one component
 //
-// Lines and vertices are ignored (NiiVue draws triangles); write tubes for vessel centrelines.
+// Lines and vertices are ignored (NiiVue draws triangles); write tubes for centrelines.
 //
 // Created: 2026.12.09
 // Updated: 2026.12.09
