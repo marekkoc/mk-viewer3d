@@ -75,7 +75,9 @@ def mask_surface(mask_path):
     nrm.SetInputConnection(tpf.GetOutputPort())
     nrm.ConsistencyOn()
     nrm.Update()
-    return nrm.GetOutput()
+    surface = nrm.GetOutput()
+    surface.GetPointData().RemoveArray("scalars")  # iso-value copied from the input image, meaningless
+    return surface
 
 
 def tree_tubes(ves_path):
