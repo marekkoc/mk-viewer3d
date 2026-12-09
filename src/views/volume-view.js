@@ -2,6 +2,7 @@
 //
 //   const view = await createVolumeView(canvas, { layout: "hero", render3d: "planes" });
 //   const img = await view.loadImage("data/bg01cm_x1.nii.gz", { colormap: "gray" });
+//   const mask = await view.loadMask("data/bg01cm_x1_vessels_mask.nii.gz", { color: "red" });
 //   const m = await view.loadModel("data/vessels_bg01.vtp", { color: [255, 200, 60] });
 //   view.setLayer(m, { opacity: 0.5 });
 //   view.niivue;  // raw NiiVue instance (escape hatch)
@@ -86,6 +87,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     let anyScalar = false;
     for (const l of layers.values()) {
       if (l.type === "image") l.obj.colorbarVisible = l.visible;
+      else if (l.type === "mask") l.obj.colorbarVisible = false;
       else if (l.scalar) { l.obj.layers[0].colorbarVisible = l.visible; anyScalar ||= l.visible; }
     }
     nv.opts.isColorbar = anyScalar;
@@ -97,14 +99,26 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     return layer;
   }
 
-  async function loadImage(src, { colormap = "gray", opacity = 1, cal_min, cal_max, name } = {}) {
-    name ??= fileName(src);
-    const opts = { name, colormap, opacity, cal_min, cal_max };
+  async function readVolume(src, opts) {
     const vol = typeof src === "string"
       ? await NVImage.loadFromUrl({ url: src, ...opts })
       : await NVImage.loadFromFile({ file: src, ...opts });
     nv.addVolume(vol);
+    return vol;
+  }
+
+  async function loadImage(src, { colormap = "gray", opacity = 1, cal_min, cal_max, name } = {}) {
+    name ??= fileName(src);
+    const vol = await readVolume(src, { name, colormap, opacity, cal_min, cal_max });
     return addLayer("image", name, vol, { opacity, colormap });
+  }
+
+  // Mask / label image: every value > 0 in one colour (a NiiVue colour map: red, green, blue, ...),
+  // background transparent. Load the image first: the first volume is the background.
+  async function loadMask(src, { color = "red", opacity = 0.5, name } = {}) {
+    name ??= fileName(src);
+    const vol = await readVolume(src, { name, colormap: color, opacity, cal_min: 0.5, cal_max: 1, trustCalMinMax: true });
+    return addLayer("mask", name, vol, { opacity, colormap: color });
   }
 
   async function loadModel(src, { color = [255, 255, 255], opacity = 1, scalar = null,
@@ -142,7 +156,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     if (color !== undefined) layer.color = color.slice(0, 3);
     if (colormap !== undefined) layer.colormap = colormap;
     const shown = layer.visible ? layer.opacity : 0;
-    if (layer.type === "image") {
+    if (layer.type !== "model") {
       // NVImage has no visibility flag: hide by opacity 0, keep the stored opacity
       if (opacity !== undefined || visible !== undefined) nv.setOpacity(nv.volumes.indexOf(layer.obj), shown);
       if (colormap !== undefined) nv.setColormap(layer.obj.id, colormap);
@@ -179,6 +193,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
 
   return {
     loadImage,
+    loadMask,
     loadModel,
     setLayer,
     setLayout,

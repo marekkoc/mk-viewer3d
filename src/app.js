@@ -1,8 +1,9 @@
 // Page glue for index.html: one volume view, files from ?file=... and drag-and-drop.
 //
-//   index.html?file=data/bg01cm_x1.nii.gz&file=data/vessels_bg01.vtp
+//   index.html?file=data/bg01cm_x1.nii.gz&mask=data/bg01cm_x1_vessels_mask.nii.gz&file=data/vessels_bg01.vtp
 //
-// Images are loaded before models, so a dropped set of files gives the same scene in any order.
+// ?mask= forces a NIfTI file to be a mask; dropped files are masks when "mask" is a word in the name.
+// Images are loaded first, then masks, then models, so the scene does not depend on the file order.
 //
 // Created: 2026.12.09
 // Updated: 2026.12.09
@@ -11,7 +12,7 @@ import { createVolumeView } from "./views/volume-view.js";
 import { kindOf, loadFile, fileName, IMAGE_EXTENSIONS, MODEL_EXTENSIONS } from "./io/formats.js";
 import { createLayersPanel } from "./ui/layers-panel.js";
 
-const HINT = `drop files here (${[...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS].join(" ")}) or use ?file=...`;
+const HINT = `use + Image / + Mask / + Model, or drop files here (${[...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS].join(" ")})`;
 
 export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = document.body }) {
   const status = (text, ok = true) => {
@@ -20,17 +21,20 @@ export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = 
   };
 
   const view = await createVolumeView(canvas, { layout: "hero", render3d: "planes" });
-  const panel = panelEl ? createLayersPanel(panelEl, view) : null;
+  const panel = panelEl
+    ? createLayersPanel(panelEl, view, { onOpen: (kind, files) => loadAll(files.map(src => ({ src, kind }))) })
+    : null;
 
-  async function loadAll(sources) {
-    const order = { image: 0, model: 1 };
-    const sorted = [...sources].sort((a, b) => (order[kindOf(a)] ?? 2) - (order[kindOf(b)] ?? 2));
+  // items: [{ src, kind }] - src: URL or File; kind: "image" | "mask" | "model" | null (unsupported)
+  async function loadAll(items) {
+    const order = { image: 0, mask: 1, model: 2 };
+    const sorted = [...items].sort((a, b) => (order[a.kind] ?? 3) - (order[b.kind] ?? 3));
     const errors = [];
     const t0 = performance.now();
-    for (const src of sorted) {
+    for (const { src, kind } of sorted) {
       status(`loading ${fileName(src)}...`);
       try {
-        await loadFile(view, src);
+        await loadFile(view, src, kind ? { kind } : {});
       } catch (e) {
         console.error(e);
         errors.push(e.message);
@@ -48,11 +52,15 @@ export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = 
   dropTarget.addEventListener("drop", e => {
     e.preventDefault();
     const files = [...e.dataTransfer.files];
-    if (files.length) loadAll(files);
+    if (files.length) loadAll(files.map(src => ({ src, kind: kindOf(src) })));
   });
 
-  const urls = new URLSearchParams(location.search).getAll("file");
-  if (urls.length) await loadAll(urls);
+  const params = new URLSearchParams(location.search);
+  const items = [
+    ...params.getAll("file").map(src => ({ src, kind: kindOf(src) })),
+    ...params.getAll("mask").map(src => ({ src, kind: "mask" })),
+  ];
+  if (items.length) await loadAll(items);
   else status(HINT);
 
   return view;

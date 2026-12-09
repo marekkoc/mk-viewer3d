@@ -2,6 +2,7 @@
 
 Outputs (data/ is not in git):
 - bg01cm_x1.nii.gz: bg01 brain vessel crop image (gzipped copy of bg01/bg01cm_x1.nii)
+- bg01cm_x1_vessels_mask.nii.gz: bg01 vessel mask (copy of bg01/bg01cm_x1_vef_0o50_1o75q_tho14.nii.gz)
 - vessels_bg01.vtp: smoothed surface of the bg01 vessel mask, world mm (NIfTI affine)
 - tree_normal01.vtp: tubes of the normal01 vessel tree, point scalar radius_mm
 
@@ -122,6 +123,9 @@ def main():
     with open(src / "bg01/bg01cm_x1.nii", "rb") as fi, gzip.open(out / "bg01cm_x1.nii.gz", "wb") as fo:
         shutil.copyfileobj(fi, fo)
     print("bg01cm_x1.nii.gz")
+
+    shutil.copy2(src / "bg01/bg01cm_x1_vef_0o50_1o75q_tho14.nii.gz", out / "bg01cm_x1_vessels_mask.nii.gz")
+    print("bg01cm_x1_vessels_mask.nii.gz")
 
     vessels = mask_surface(src / "bg01/bg01cm_x1_vef_0o50_1o75q_tho14.nii.gz")
     write_vtp(vessels, out / "vessels_bg01.vtp")

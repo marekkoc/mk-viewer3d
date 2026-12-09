@@ -3,7 +3,8 @@
 // Model colours are a swatch palette inside the panel: the native <input type="color"> opens
 // a system dialog that can fall off screen when the panel sits at the window edge.
 //
-//   const panel = createLayersPanel(document.getElementById("layers"), view);
+//   const panel = createLayersPanel(document.getElementById("layers"), view,
+//                                   { onOpen: (kind, files) => ... });  // + Image / + Mask / + Model
 //   panel.refresh();   // after layers were added or removed
 //
 // Created: 2026.12.09
@@ -24,6 +25,29 @@ function el(tag, props = {}, ...children) {
   const e = Object.assign(document.createElement(tag), props);
   e.append(...children);
   return e;
+}
+
+// "+ Image", "+ Mask", "+ Model": open a file dialog, the chosen files are loaded as that kind.
+const OPEN_BUTTONS = [
+  ["+ Image", "image", ".nii,.gz"],
+  ["+ Mask", "mask", ".nii,.gz"],
+  ["+ Model", "model", ".vtp,.stl,.vtk"],
+];
+
+function openButtons(onOpen) {
+  const box = el("div", { className: "open-buttons" });
+  for (const [label, kind, accept] of OPEN_BUTTONS) {
+    const input = el("input", { type: "file", multiple: true, accept, hidden: true });
+    input.onchange = () => {
+      const files = [...input.files];
+      input.value = "";  // choosing the same file again fires change again
+      if (files.length) onOpen(kind, files);
+    };
+    const button = el("button", { type: "button", textContent: label, title: `open ${kind} file(s)` });
+    button.onclick = () => input.click();
+    box.append(button, input);
+  }
+  return box;
 }
 
 function colormapSelect(view, current, onChange) {
@@ -48,7 +72,7 @@ function layerRow(view, layer, refresh) {
   const controls = el("div", { className: "layer-controls" }, opacity);
   let colourBy = "";
   let swatches = "";
-  if (layer.type === "image") {
+  if (layer.type !== "model") {
     controls.append(colormapSelect(view, layer.colormap, colormap => set({ colormap })));
   } else {
     if (layer.scalars.length) {
@@ -74,16 +98,18 @@ function layerRow(view, layer, refresh) {
     }
   }
 
-  const label = layer.scalar ? `${layer.name} (${layer.scalar})` : layer.name;
+  const label = layer.scalar ? `${layer.name} (${layer.scalar})`
+              : layer.type === "mask" ? `${layer.name} (mask)` : layer.name;
   return el("div", { className: "layer" },
     el("label", { className: "layer-name", title: `${layer.id}: ${label}` }, visible, " ", label),
     controls, colourBy, swatches);
 }
 
-export function createLayersPanel(container, view) {
+export function createLayersPanel(container, view, { onOpen = null } = {}) {
   function refresh() {
     const layers = view.layers();
     container.replaceChildren(
+      onOpen ? openButtons(onOpen) : "",
       el("h2", { textContent: "Layers" }),
       ...(layers.length ? layers.map(l => layerRow(view, l, refresh)) : [el("p", { className: "empty", textContent: "no layers" })]));
   }
