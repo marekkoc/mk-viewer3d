@@ -13,21 +13,10 @@
 
 import { Niivue, NVImage, NVMesh, NVMeshLayerDefaults, SLICE_TYPE, SHOW_RENDER } from "@niivue/niivue";
 import { readVtp } from "../io/vtk-reader.js";
+import { fileName, extension } from "../io/formats.js";
 
 const LAYOUTS = ["hero", "grid", "3d", "2d"];
 const HERO_FRACTION = 0.6;
-
-function sourceName(src) {
-  if (typeof src === "string") return decodeURIComponent(src.split(/[?#]/)[0].split("/").pop());
-  return src.name;
-}
-
-function extension(name) {
-  const n = name.toLowerCase();
-  if (n.endsWith(".nii.gz")) return ".nii.gz";
-  const i = n.lastIndexOf(".");
-  return i < 0 ? "" : n.slice(i);
-}
 
 async function readBuffer(src) {
   if (typeof src !== "string") return src.arrayBuffer();
@@ -50,6 +39,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     isOrientCube: true,
     multiplanarShowRender: SHOW_RENDER.ALWAYS,
     meshThicknessOn2D: 1,  // in 2D, draw meshes only within 1 mm of the slice
+    dragAndDropEnabled: false,  // files are loaded through this module (see src/app.js)
   });
   await nv.attachToCanvas(canvas);
 
@@ -69,7 +59,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
   }
 
   async function loadImage(src, { colormap = "gray", opacity = 1, cal_min, cal_max, name } = {}) {
-    name ??= sourceName(src);
+    name ??= fileName(src);
     const opts = { name, colormap, opacity, cal_min, cal_max };
     const vol = typeof src === "string"
       ? await NVImage.loadFromUrl({ url: src, ...opts })
@@ -80,7 +70,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
 
   async function loadModel(src, { color = [255, 255, 255], opacity = 1, scalar = null,
                                   colormap = "warm", name } = {}) {
-    name ??= sourceName(src);
+    name ??= fileName(src);
     const rgba255 = new Uint8Array([...color.slice(0, 3), 255]);
     let mesh;
     if (extension(name) === ".vtp") {
