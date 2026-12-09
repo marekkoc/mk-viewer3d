@@ -1,0 +1,7 @@
+# Local test data (filled by scripts/make_sample_data.py)
+data/
+
+# Local notes and Claude Code files (not part of the public repo)
+CLAUDE.md
+.claude/
+PLAN-*.md

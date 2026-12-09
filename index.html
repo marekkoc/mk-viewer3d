@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mk-viewer3d</title>
+<!-- Prototype: one NIfTI image + one .vtp model in one view. Created: 2026-12-09 -->
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 14px system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; gap: 12px; align-items: center; padding: 6px 10px; background: #1b1b1b; }
+  #status { margin-left: auto; font-family: monospace; color: #8f8; }
+  main { flex: 1; position: relative; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "@niivue/niivue": "./lib/niivue/index.js",
+  "@niivue/dicom-loader": "./lib/dicom-loader/index.mjs",
+  "@niivue/dcm2niix": "./lib/dcm2niix/index.jpeg.js"
+} }
+</script>
+</head>
+<body>
+<header>
+  <b>mk-viewer3d</b>
+  <span>prototype: bg01cm_x1.nii.gz + vessels_bg01.vtp</span>
+  <span id="status">loading...</span>
+</header>
+<main><canvas id="gl"></canvas></main>
+<script type="module">
+import { createVolumeView } from "./src/views/volume-view.js";
+
+const status = (text, ok = true) => {
+  const el = document.getElementById("status");
+  el.textContent = text;
+  el.style.color = ok ? "#8f8" : "#f88";
+};
+
+try {
+  const t0 = performance.now();
+  const view = await createVolumeView(document.getElementById("gl"), { layout: "hero", render3d: "planes" });
+  await view.loadImage("data/bg01cm_x1.nii.gz", { colormap: "gray" });
+  await view.loadModel("data/vessels_bg01.vtp", { color: [255, 200, 60] });
+  window.view = view;  // for the browser console
+  status(`${view.layers().map(l => l.id).join(", ")} - ${Math.round(performance.now() - t0)} ms`);
+} catch (e) {
+  console.error(e);
+  status(`ERROR: ${e.message}`, false);
+}
+</script>
+</body>
+</html>
