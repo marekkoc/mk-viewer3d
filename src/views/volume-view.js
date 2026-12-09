@@ -43,15 +43,41 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
   });
   await nv.attachToCanvas(canvas);
 
-  // id -> { id, name, type, obj, visible, opacity, color, colormap, scalar }
+  // id -> { id, name, type, obj, data, visible, opacity, color, colormap, scalar }
+  //   obj: NVImage / NVMesh; data: { name: Float32Array } point scalars of a model (.vtp)
   const layers = new Map();
   let counter = 0;
 
   function addLayer(type, name, obj, props) {
     const id = `${type}-${++counter}`;
-    layers.set(id, { id, name, type, obj, visible: true, color: null, colormap: null, scalar: null, ...props });
+    layers.set(id, { id, name, type, obj, data: {}, visible: true, color: null, colormap: null,
+                     scalar: null, ...props });
     updateColorbars();
     return id;
+  }
+
+  // Colour a model by one of its point scalars (name), or by its solid colour (null).
+  function applyScalar(layer, name) {
+    const mesh = layer.obj;
+    mesh.layers.length = 0;
+    if (name) {
+      const values = layer.data[name];
+      if (!values) {
+        const have = Object.keys(layer.data).join(", ") || "none";
+        throw new Error(`${layer.name}: no point scalar "${name}" (have: ${have})`);
+      }
+      const [mn, mx] = minMax(values);
+      mesh.layers.push({
+        ...NVMeshLayerDefaults, name, values, colormap: layer.colormap, opacity: 1,
+        cal_min: mn, cal_max: mx, global_min: mn, global_max: mx, nFrame4D: 1, frame4D: 0,
+        colormapType: 0, isTransparentBelowCalMin: false, isAdditiveBlend: false,
+        colorbarVisible: true, colormapInvert: false, colormapLabel: null, outlineBorder: 0,
+      });
+    }
+    layer.scalar = name;
+    mesh.updateMesh(nv.gl);
+    updateColorbars();
+    nv.updateGLVolume();
   }
 
   // Colour bars: one per visible image / scalar-coloured model; the bar panel is shown
@@ -86,20 +112,14 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     name ??= fileName(src);
     const rgba255 = new Uint8Array([...color.slice(0, 3), 255]);
     let mesh;
+    let data = {};
     if (extension(name) === ".vtp") {
-      const { points, triangles, scalars } = readVtp(await readBuffer(src));
-      mesh = new NVMesh(points, triangles, name, rgba255, opacity, true, nv.gl);
-      if (scalar) {
-        const values = scalars[scalar];
-        if (!values) throw new Error(`${name}: no point scalar "${scalar}" (have: ${Object.keys(scalars).join(", ")})`);
-        const [mn, mx] = minMax(values);
-        mesh.layers.push({
-          ...NVMeshLayerDefaults, name: scalar, values, colormap, opacity: 1,
-          cal_min: mn, cal_max: mx, global_min: mn, global_max: mx, nFrame4D: 1, frame4D: 0,
-          colormapType: 0, isTransparentBelowCalMin: false, isAdditiveBlend: false,
-          colorbarVisible: true, colormapInvert: false, colormapLabel: null, outlineBorder: 0,
-        });
+      const vtp = readVtp(await readBuffer(src));
+      data = vtp.scalars;
+      if (scalar && !data[scalar]) {
+        throw new Error(`${name}: no point scalar "${scalar}" (have: ${Object.keys(data).join(", ") || "none"})`);
       }
+      mesh = new NVMesh(vtp.points, vtp.triangles, name, rgba255, opacity, true, nv.gl);
       mesh.updateMesh(nv.gl);
     } else {
       if (scalar) throw new Error(`${name}: scalar colouring is supported for .vtp only`);
@@ -109,12 +129,14 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
         : await NVMesh.loadFromFile({ file: src, ...opts });
     }
     nv.addMesh(mesh);
-    return addLayer("model", name, mesh, { opacity, color: color.slice(0, 3),
-                                           colormap: scalar ? colormap : null, scalar });
+    const id = addLayer("model", name, mesh, { data, opacity, color: color.slice(0, 3), colormap });
+    if (scalar) applyScalar(getLayer(id), scalar);
+    return id;
   }
 
-  function setLayer(id, { visible, opacity, color, colormap } = {}) {
+  function setLayer(id, { visible, opacity, color, colormap, scalar } = {}) {
     const layer = getLayer(id);
+    if (scalar !== undefined && layer.type === "model") applyScalar(layer, scalar);
     if (opacity !== undefined) layer.opacity = opacity;
     if (visible !== undefined) layer.visible = visible;
     if (color !== undefined) layer.color = color.slice(0, 3);
@@ -161,8 +183,9 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     setLayer,
     setLayout,
     setRender3d,
-    // [{ id, name, type, visible, opacity, color, colormap, scalar }]; color: models, colormap: images and scalar models
-    layers: () => [...layers.values()].map(({ obj, ...info }) => ({ ...info })),
+    // [{ id, name, type, visible, opacity, color, colormap, scalar, scalars }]
+    //   color, scalar, scalars (point scalar names): models; a model with scalar = null has a solid colour
+    layers: () => [...layers.values()].map(({ obj, data, ...info }) => ({ ...info, scalars: Object.keys(data) })),
     colormaps: () => nv.colormaps(),
     niivue: nv,
   };

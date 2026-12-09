@@ -1,5 +1,5 @@
-// Layers panel: one row per view layer - visibility, opacity, colour (models) or colour map
-// (images and scalar-coloured models).
+// Layers panel: one row per view layer - visibility, opacity, colour map (images), and for models
+// "colour by" (solid / a point scalar) with a colour palette or a colour map.
 // Model colours are a swatch palette inside the panel: the native <input type="color"> opens
 // a system dialog that can fall off screen when the panel sits at the window edge.
 //
@@ -36,7 +36,7 @@ function colormapSelect(view, current, onChange) {
   return select;
 }
 
-function layerRow(view, layer) {
+function layerRow(view, layer, refresh) {
   const set = props => view.setLayer(layer.id, props);
 
   const visible = el("input", { type: "checkbox", checked: layer.visible, title: "visible" });
@@ -46,10 +46,21 @@ function layerRow(view, layer) {
   opacity.oninput = () => set({ opacity: Number(opacity.value) });
 
   const controls = el("div", { className: "layer-controls" }, opacity);
+  let colourBy = "";
   let swatches = "";
-  if (layer.colormap) {
+  if (layer.type === "image") {
     controls.append(colormapSelect(view, layer.colormap, colormap => set({ colormap })));
   } else {
+    if (layer.scalars.length) {
+      const select = el("select", { title: "colour by" });
+      select.append(el("option", { value: "", textContent: "solid", selected: !layer.scalar }));
+      for (const n of layer.scalars) select.append(el("option", { value: n, textContent: n, selected: n === layer.scalar }));
+      select.onchange = () => { set({ scalar: select.value || null }); refresh(); };
+      colourBy = el("div", { className: "layer-controls" }, el("span", { textContent: "colour by" }), select);
+      if (layer.scalar) colourBy.append(colormapSelect(view, layer.colormap, colormap => set({ colormap })));
+    }
+  }
+  if (layer.type === "model" && !layer.scalar) {
     swatches = el("div", { className: "swatches" });
     for (const rgb of PALETTE) {
       const b = el("button", { type: "button", className: "swatch", title: `rgb(${rgb})` });
@@ -66,7 +77,7 @@ function layerRow(view, layer) {
   const label = layer.scalar ? `${layer.name} (${layer.scalar})` : layer.name;
   return el("div", { className: "layer" },
     el("label", { className: "layer-name", title: `${layer.id}: ${label}` }, visible, " ", label),
-    controls, swatches);
+    controls, colourBy, swatches);
 }
 
 export function createLayersPanel(container, view) {
@@ -74,7 +85,7 @@ export function createLayersPanel(container, view) {
     const layers = view.layers();
     container.replaceChildren(
       el("h2", { textContent: "Layers" }),
-      ...(layers.length ? layers.map(l => layerRow(view, l)) : [el("p", { className: "empty", textContent: "no layers" })]));
+      ...(layers.length ? layers.map(l => layerRow(view, l, refresh)) : [el("p", { className: "empty", textContent: "no layers" })]));
   }
   refresh();
   return { refresh };

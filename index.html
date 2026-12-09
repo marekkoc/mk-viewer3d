@@ -23,7 +23,8 @@
   .swatches { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin-top: 5px; }
   .swatch { aspect-ratio: 1; padding: 0; border: 1px solid #444; border-radius: 3px; cursor: pointer; }
   .swatch.selected { outline: 2px solid #fff; outline-offset: 1px; }
-  .layer-controls select { width: 90px; background: #222; color: #ddd; border: 1px solid #444; }
+  .layer-controls select { flex: 1; min-width: 0; max-width: 110px; background: #222; color: #ddd; border: 1px solid #444; }
+  .layer-controls span { color: #999; white-space: nowrap; }
 </style>
 <script type="importmap">
 { "imports": {
