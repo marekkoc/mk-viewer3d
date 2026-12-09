@@ -3,6 +3,7 @@
 //   const nii = npyToNifti(buffer);                     // ArrayBuffer of a .nii file
 //   const nii = rawToNifti(buffer, { dims: [256, 256, 256], dtype: "uint8",
 //                                    littleEndian: true, spacing: [1, 1, 1], offset: 0 });
+//   const nii = arrayToNifti(float32Array, [nx, ny, nz]);   // e.g. a .mat variable
 //
 // Axis order as in nibabel and mk_vtk (mk_vtk.io_numpy.load):
 // - .npy: array shape (x, y, z) or (x, y); fortran_order is respected, C-order arrays are reordered;
@@ -64,6 +65,14 @@ function makeNifti(data, dtype, [nx, ny, nz], [sx, sy, sz]) {
   [0x6e, 0x2b, 0x31, 0].forEach((c, i) => v.setUint8(344 + i, c));                 // magic "n+1"
   new Uint8Array(out, 352).set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
   return out;
+}
+
+// typed array (x changes fastest) -> .nii; Float64Array is stored as float32
+export function arrayToNifti(data, dims, spacing = [1, 1, 1]) {
+  if (data instanceof Float64Array) data = Float32Array.from(data);
+  const dtype = Object.keys(DTYPES).find(k => data instanceof DTYPES[k][1]);
+  if (!dtype) throw new Error(`unsupported array type: ${data.constructor.name}`);
+  return makeNifti(data, dtype, dims, spacing);
 }
 
 export function rawToNifti(buffer, { dims, dtype, littleEndian = true, spacing = [1, 1, 1], offset = 0 }) {

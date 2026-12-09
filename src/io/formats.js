@@ -8,14 +8,21 @@
 //                                                      (src/ui/raw-dialog.js); null = cancelled, no layer
 //
 // .npy and .raw images are converted to NIfTI in memory (src/io/raw-reader.js).
+// .mat (MATLAB 5): one variable (askMat(name, vars) chooses if there are several, src/ui/mat-dialog.js);
+// by shape: 3D array -> image; N x 3..32 array -> model, a centreline through columns 4-6
+// (1-3 if fewer than 6 columns), drawn as a thin tube with balls; other 2D -> image (one slice).
+// The + Image / + Mask / + Model buttons force the kind.
 //
 // Created: 2026.12.09
 // Updated: 2026.12.09
 
-import { npyToNifti, rawToNifti } from "./raw-reader.js";
+import { npyToNifti, rawToNifti, arrayToNifti } from "./raw-reader.js";
+import { readMat } from "./mat-reader.js";
+import { tubeMesh } from "./tube-mesh.js";
 
 export const IMAGE_EXTENSIONS = [".nii", ".nii.gz", ".npy", ".raw"];
 export const MODEL_EXTENSIONS = [".vtp", ".stl", ".vtk", ".ves"];  // .vtk: legacy PolyData; .ves: vessel tree
+export const MAT_EXTENSION = ".mat";  // image or model, by the array shape
 
 // Default model colours and mask colour maps, used in turn when no colour is given.
 const MODEL_COLORS = [[255, 200, 60], [80, 200, 255], [230, 80, 80], [120, 220, 120], [200, 130, 255]];
@@ -68,9 +75,49 @@ async function toNiftiFile(src, name, ext, askRaw) {
   return new File([nii], `${name}.nii`);
 }
 
-export async function loadFile(view, src, { kind, askRaw, ...opts } = {}) {
+// Centreline: points (rows) of an n x cols column-major array -> tube through them + balls at them.
+function centrelineMesh(data, n, cols) {
+  const c0 = cols >= 6 ? 3 : 0;
+  const pts = Array.from({ length: n }, (_, i) => [0, 1, 2].map(k => data[i + n * (c0 + k)]));
+  const lo = [0, 1, 2].map(k => Math.min(...pts.map(p => p[k])));
+  const hi = [0, 1, 2].map(k => Math.max(...pts.map(p => p[k])));
+  const r = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) * 0.005 || 0.5;
+  const cylinders = pts.slice(1).map((b, i) => [...pts[i], ...b, r]);
+  const { points, triangles } = tubeMesh({ cylinders, spheres: pts.map(p => [...p, 2 * r]) });
+  return { points, triangles, scalars: {} };
+}
+
+async function loadMat(view, src, name, kind, opts, askMat) {
+  const all = await readMat(await readBuffer(src));
+  const vars = all.filter(v => v.data && v.data.length);
+  if (!vars.length) {
+    const skipped = all.map(v => `${v.name} (${v.className})`).join(", ") || "none";
+    throw new Error(`${name}: no numeric arrays (variables: ${skipped})`);
+  }
+  let v = vars[0];
+  if (vars.length > 1) {
+    if (!askMat) throw new Error(`${name}: several variables (${vars.map(x => x.name).join(", ")}), no dialog given`);
+    v = await askMat(name, vars);
+    if (!v) return null;
+  }
+  const [n0, n1, n2 = 1, ...rest] = v.dims;
+  if (rest.some(d => d > 1)) throw new Error(`${name}: ${v.name} is ${v.dims.join(" x ")}, only 2D and 3D arrays`);
+  const label = `${name}: ${v.name}`;
+  const isPoints = n2 === 1 && n0 >= 2 && n1 >= 3;
+  kind ??= isPoints && n1 <= 32 ? "model" : "image";
+  if (kind === "model") {
+    if (!isPoints) throw new Error(`${name}: ${v.name} (${v.dims.join(" x ")}) is not a list of points (N x 3 or more columns)`);
+    const color = opts.color ?? MODEL_COLORS[nextColor++ % MODEL_COLORS.length];
+    return view.loadModel(null, { ...opts, name: label, color, geometry: centrelineMesh(v.data, n0, n1) });
+  }
+  const file = new File([arrayToNifti(v.data, [n0, n1, n2])], `${label}.nii`);
+  return loadFile(view, file, { ...opts, kind, name: label });
+}
+
+export async function loadFile(view, src, { kind, askRaw, askMat, ...opts } = {}) {
   const name = fileName(src);
   const ext = extension(name);
+  if (ext === MAT_EXTENSION) return loadMat(view, src, name, kind, opts, askMat);
   kind ??= kindOf(src);
   if (kind === "image" || kind === "mask") {
     if (!IMAGE_EXTENSIONS.includes(ext)) throw new Error(`${name}: ${kind === "image" ? "an image" : "a mask"} must be ${IMAGE_EXTENSIONS.join(", ")}`);
@@ -90,6 +137,6 @@ export async function loadFile(view, src, { kind, askRaw, ...opts } = {}) {
     if (ext === ".ves") return view.loadModel(src, { ...opts, fallbackColor: palette });
     return view.loadModel(src, { ...opts, color: opts.color ?? palette });
   }
-  const all = [...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS].join(", ");
+  const all = [...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS, MAT_EXTENSION].join(", ");
   throw new Error(`${name}: unsupported format (supported: ${all})`);
 }

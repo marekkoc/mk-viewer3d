@@ -197,16 +197,20 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
   }
 
   // color: [r, g, b] 0-255; default: the colour in a .ves file, else fallbackColor, else white
+  // geometry: a ready mesh { points, triangles, scalars } (src is then ignored, give name)
   async function loadModel(src, { color = null, fallbackColor = null, opacity = 1, scalar = null,
-                                  colormap = "warm", name } = {}) {
+                                  colormap = "warm", name, geometry = null } = {}) {
     name ??= fileName(src);
     const ext = extension(name);
     let mesh;
     let data = {};
-    if (ext === ".vtp" || ext === ".ves") {
-      const buffer = await readBuffer(src);
-      const geom = ext === ".vtp" ? readVtp(buffer) : readVes(new TextDecoder().decode(buffer));
-      data = geom.scalars;
+    if (geometry || ext === ".vtp" || ext === ".ves") {
+      let geom = geometry;
+      if (!geom) {
+        const buffer = await readBuffer(src);
+        geom = ext === ".vtp" ? readVtp(buffer) : readVes(new TextDecoder().decode(buffer));
+      }
+      data = geom.scalars ?? {};
       if (scalar && !data[scalar]) {
         throw new Error(`${name}: no point scalar "${scalar}" (have: ${Object.keys(data).join(", ") || "none"})`);
       }

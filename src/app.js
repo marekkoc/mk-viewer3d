@@ -9,11 +9,12 @@
 // Updated: 2026.12.09
 
 import { createVolumeView } from "./views/volume-view.js";
-import { kindOf, loadFile, fileName, IMAGE_EXTENSIONS, MODEL_EXTENSIONS } from "./io/formats.js";
+import { kindOf, loadFile, fileName, IMAGE_EXTENSIONS, MODEL_EXTENSIONS, MAT_EXTENSION } from "./io/formats.js";
 import { createLayersPanel } from "./ui/layers-panel.js";
 import { askRawParams } from "./ui/raw-dialog.js";
+import { askMatVariable } from "./ui/mat-dialog.js";
 
-const HINT = `use + Image / + Mask / + Model, or drop files here (${[...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS].join(" ")})`;
+const HINT = `use + Image / + Mask / + Model, or drop files here (${[...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS, MAT_EXTENSION].join(" ")})`;
 
 export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = document.body }) {
   const status = (text, ok = true) => {
@@ -35,7 +36,7 @@ export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = 
     for (const { src, kind } of sorted) {
       status(`loading ${fileName(src)}...`);
       try {
-        await loadFile(view, src, kind ? { kind, askRaw: askRawParams } : { askRaw: askRawParams });
+        await loadFile(view, src, { ...(kind && { kind }), askRaw: askRawParams, askMat: askMatVariable });
       } catch (e) {
         console.error(e);
         errors.push(e.message);
