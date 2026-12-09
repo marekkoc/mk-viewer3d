@@ -9,16 +9,18 @@
 
 import { createVolumeView } from "./views/volume-view.js";
 import { kindOf, loadFile, fileName, IMAGE_EXTENSIONS, MODEL_EXTENSIONS } from "./io/formats.js";
+import { createLayersPanel } from "./ui/layers-panel.js";
 
 const HINT = `drop files here (${[...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS].join(" ")}) or use ?file=...`;
 
-export async function startApp({ canvas, statusEl, dropTarget = document.body }) {
+export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = document.body }) {
   const status = (text, ok = true) => {
     statusEl.textContent = text;
     statusEl.style.color = ok ? "" : "#f88";
   };
 
   const view = await createVolumeView(canvas, { layout: "hero", render3d: "planes" });
+  const panel = panelEl ? createLayersPanel(panelEl, view) : null;
 
   async function loadAll(sources) {
     const order = { image: 0, model: 1 };
@@ -34,6 +36,7 @@ export async function startApp({ canvas, statusEl, dropTarget = document.body })
         errors.push(e.message);
       }
     }
+    panel?.refresh();
     const names = view.layers().map(l => l.name).join(", ") || "nothing";
     const ms = Math.round(performance.now() - t0);
     if (errors.length) status(`ERROR: ${errors.join("; ")}`, false);

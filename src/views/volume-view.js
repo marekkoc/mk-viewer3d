@@ -43,13 +43,26 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
   });
   await nv.attachToCanvas(canvas);
 
-  const layers = new Map();  // id -> { id, name, type, obj, opacity, visible }
+  // id -> { id, name, type, obj, visible, opacity, color, colormap, scalar }
+  const layers = new Map();
   let counter = 0;
 
-  function addLayer(type, name, obj, opacity) {
+  function addLayer(type, name, obj, props) {
     const id = `${type}-${++counter}`;
-    layers.set(id, { id, name, type, obj, opacity, visible: true });
+    layers.set(id, { id, name, type, obj, visible: true, color: null, colormap: null, scalar: null, ...props });
+    updateColorbars();
     return id;
+  }
+
+  // Colour bars: one per visible image / scalar-coloured model; the bar panel is shown
+  // only while a visible model is coloured by a scalar.
+  function updateColorbars() {
+    let anyScalar = false;
+    for (const l of layers.values()) {
+      if (l.type === "image") l.obj.colorbarVisible = l.visible;
+      else if (l.scalar) { l.obj.layers[0].colorbarVisible = l.visible; anyScalar ||= l.visible; }
+    }
+    nv.opts.isColorbar = anyScalar;
   }
 
   function getLayer(id) {
@@ -65,7 +78,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
       ? await NVImage.loadFromUrl({ url: src, ...opts })
       : await NVImage.loadFromFile({ file: src, ...opts });
     nv.addVolume(vol);
-    return addLayer("image", name, vol, opacity);
+    return addLayer("image", name, vol, { opacity, colormap });
   }
 
   async function loadModel(src, { color = [255, 255, 255], opacity = 1, scalar = null,
@@ -86,7 +99,6 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
           colormapType: 0, isTransparentBelowCalMin: false, isAdditiveBlend: false,
           colorbarVisible: true, colormapInvert: false, colormapLabel: null, outlineBorder: 0,
         });
-        nv.opts.isColorbar = true;
       }
       mesh.updateMesh(nv.gl);
     } else {
@@ -97,13 +109,16 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
         : await NVMesh.loadFromFile({ file: src, ...opts });
     }
     nv.addMesh(mesh);
-    return addLayer("model", name, mesh, opacity);
+    return addLayer("model", name, mesh, { opacity, color: color.slice(0, 3),
+                                           colormap: scalar ? colormap : null, scalar });
   }
 
   function setLayer(id, { visible, opacity, color, colormap } = {}) {
     const layer = getLayer(id);
     if (opacity !== undefined) layer.opacity = opacity;
     if (visible !== undefined) layer.visible = visible;
+    if (color !== undefined) layer.color = color.slice(0, 3);
+    if (colormap !== undefined) layer.colormap = colormap;
     const shown = layer.visible ? layer.opacity : 0;
     if (layer.type === "image") {
       // NVImage has no visibility flag: hide by opacity 0, keep the stored opacity
@@ -114,8 +129,9 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
       if (opacity !== undefined) nv.setMeshProperty(meshId, "opacity", layer.opacity);
       if (visible !== undefined) nv.setMeshProperty(meshId, "visible", layer.visible);
       if (color !== undefined) nv.setMeshProperty(meshId, "rgba255", [...color.slice(0, 3), 255]);
-      if (colormap !== undefined && layer.obj.layers.length > 0) nv.setMeshLayerProperty(meshId, 0, "colormap", colormap);
+      if (colormap !== undefined && layer.scalar) nv.setMeshLayerProperty(meshId, 0, "colormap", colormap);
     }
+    if (visible !== undefined) updateColorbars();
     nv.drawScene();
   }
 
@@ -145,7 +161,9 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     setLayer,
     setLayout,
     setRender3d,
-    layers: () => [...layers.values()].map(({ id, name, type }) => ({ id, name, type })),
+    // [{ id, name, type, visible, opacity, color, colormap, scalar }]; color: models, colormap: images and scalar models
+    layers: () => [...layers.values()].map(({ obj, ...info }) => ({ ...info })),
+    colormaps: () => nv.colormaps(),
     niivue: nv,
   };
 }

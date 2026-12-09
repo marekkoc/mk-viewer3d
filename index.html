@@ -10,8 +10,20 @@
   header { display: flex; gap: 12px; align-items: center; padding: 6px 10px; background: #1b1b1b; }
   header a { color: #9cf; }
   #status { margin-left: auto; font-family: monospace; color: #8f8; }
-  main { flex: 1; position: relative; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #view { flex: 1; position: relative; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #layers { width: 250px; overflow-y: auto; padding: 8px 10px; background: #1b1b1b; border-left: 1px solid #333; }
+  #layers h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; color: #999; }
+  #layers .empty { color: #777; }
+  .layer { padding: 6px 0; border-bottom: 1px solid #2a2a2a; }
+  .layer-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .layer-controls { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+  .layer-controls input[type=range] { flex: 1; min-width: 0; }
+  .swatches { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin-top: 5px; }
+  .swatch { aspect-ratio: 1; padding: 0; border: 1px solid #444; border-radius: 3px; cursor: pointer; }
+  .swatch.selected { outline: 2px solid #fff; outline-offset: 1px; }
+  .layer-controls select { width: 90px; background: #222; color: #ddd; border: 1px solid #444; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -27,13 +39,14 @@
   <a href="?file=data/bg01cm_x1.nii.gz&amp;file=data/vessels_bg01.vtp">example</a>
   <span id="status">loading...</span>
 </header>
-<main><canvas id="gl"></canvas></main>
+<main><div id="view"><canvas id="gl"></canvas></div><aside id="layers"></aside></main>
 <script type="module">
 import { startApp } from "./src/app.js";
 
 const statusEl = document.getElementById("status");
 try {
-  window.view = await startApp({ canvas: document.getElementById("gl"), statusEl });  // for the browser console
+  window.view = await startApp({  // window.view: for the browser console
+    canvas: document.getElementById("gl"), statusEl, panelEl: document.getElementById("layers") });
 } catch (e) {
   console.error(e);
   statusEl.textContent = `ERROR: ${e.message}`;
