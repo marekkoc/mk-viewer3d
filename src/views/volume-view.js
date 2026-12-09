@@ -32,6 +32,64 @@ function minMax(values) {
   return [mn, mx];
 }
 
+// NiiVue's "slices in 3D" render shader draws only the background image on the three planes and
+// ray-casts overlays (masks) through the whole volume, so a mask shows up as a solid object.
+// Rewrite that shader so overlays are blended onto the planes only, as in the 2D slices.
+// The overlay colour at the plane hit is kept in ovPlane and composited "over" the background
+// after its opacity is applied, so masks stay visible when the background image is hidden.
+// If the shader text does not match (other NiiVue version), keep NiiVue's shader and warn.
+const FRAG_OUT = /(\nout vec4 fColor;)/;
+const PLANE_HIT = /(\n\s*colAcc = texture\(volume, samplePos\.xyz\);)/;
+const OVERLAY_PASS = /\/\/overlay pass/;
+const OVERLAY_ON_PLANE = `
+	float oa = ovPlane.a;
+	float outA = oa + (1.0 - oa) * fColor.a;
+	if (outA > 0.0)
+		fColor.rgb = (ovPlane.rgb * oa + fColor.rgb * fColor.a * (1.0 - oa)) / outA;
+	fColor.a = outA;
+	return; //overlay pass`;
+
+function patchSliceRenderShader(nv) {
+  const gl = nv.gl;
+  const shader = nv.renderSliceShader;
+  const sources = {};
+  for (const s of gl.getAttachedShaders(shader.program) ?? []) {
+    sources[gl.getShaderParameter(s, gl.SHADER_TYPE)] = gl.getShaderSource(s);
+  }
+  const vert = sources[gl.VERTEX_SHADER];
+  let frag = sources[gl.FRAGMENT_SHADER];
+  if (!vert || !frag || ![FRAG_OUT, PLANE_HIT, OVERLAY_PASS].every(re => re.test(frag))) {
+    console.warn("mk-viewer3d: unknown NiiVue slice render shader; masks are drawn as solids in 3D");
+    return;
+  }
+  frag = frag
+    .replace(FRAG_OUT, "$1\nvec4 ovPlane = vec4(0.0);")
+    .replace(PLANE_HIT, "$1\n\t\tovPlane = texture(overlay, samplePos.xyz);")
+    .replace(OVERLAY_PASS, OVERLAY_ON_PLANE);
+
+  const program = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]]) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    gl.attachShader(program, s);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    console.warn("mk-viewer3d: patched slice render shader failed to link:", gl.getProgramInfoLog(program));
+    gl.deleteProgram(program);
+    return;
+  }
+  // same uniform lookup as NiiVue's Shader class; samplers are set later by nv.initRenderShader()
+  const uniforms = {};
+  for (const m of (vert + frag).matchAll(/uniform[^;]+[ ](\w+);/g)) {
+    uniforms[m[1]] = gl.getUniformLocation(program, m[1]);
+  }
+  gl.deleteProgram(shader.program);
+  shader.program = program;
+  shader.uniforms = uniforms;
+}
+
 export async function createVolumeView(canvas, { layout = "hero", render3d = "planes",
                                                  backColor = [0.07, 0.07, 0.07, 1] } = {}) {
   const nv = new Niivue({
@@ -43,6 +101,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     dragAndDropEnabled: false,  // files are loaded through this module (see src/app.js)
   });
   await nv.attachToCanvas(canvas);
+  patchSliceRenderShader(nv);
 
   // id -> { id, name, type, obj, data, visible, opacity, color, colormap, scalar }
   //   obj: NVImage / NVMesh; data: { name: Float32Array } point scalars of a model (.vtp)
