@@ -100,8 +100,12 @@ function layerRow(view, layer, refresh) {
 
   const label = layer.scalar ? `${layer.name} (${layer.scalar})`
               : layer.type === "mask" ? `${layer.name} (mask)` : layer.name;
+  const remove = el("button", { type: "button", className: "layer-remove", textContent: "×", title: "remove layer" });
+  remove.onclick = () => { view.removeLayer(layer.id); refresh(); };
+
   return el("div", { className: "layer" },
-    el("label", { className: "layer-name", title: `${layer.id}: ${label}` }, visible, " ", label),
+    el("div", { className: "layer-head" },
+      el("label", { className: "layer-name", title: `${layer.id}: ${label}` }, visible, " ", label), remove),
     controls, colourBy, swatches);
 }
 

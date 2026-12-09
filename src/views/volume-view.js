@@ -230,6 +230,17 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     nv.drawScene();
   }
 
+  // Remove a layer from the scene. Removing the background image makes the next volume
+  // (e.g. a mask) the background: that is NiiVue's rule (volumes[0] is the background).
+  function removeLayer(id) {
+    const layer = getLayer(id);
+    if (layer.type === "model") nv.removeMesh(layer.obj);
+    else nv.removeVolume(layer.obj);
+    layers.delete(id);
+    updateColorbars();
+    nv.drawScene();
+  }
+
   function setLayout(name) {
     if (!LAYOUTS.includes(name)) throw new Error(`unknown layout: ${name} (use ${LAYOUTS.join(", ")})`);
     if (name === "3d") {
@@ -255,6 +266,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     loadMask,
     loadModel,
     setLayer,
+    removeLayer,
     setLayout,
     setRender3d,
     // [{ id, name, type, visible, opacity, color, colormap, scalar, scalars }]
