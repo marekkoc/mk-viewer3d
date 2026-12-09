@@ -24,6 +24,19 @@
   .sample { display: flex; justify-content: space-between; gap: 6px; width: 100%; margin-top: 3px; padding: 3px 6px; background: #222; color: #ddd; border: 1px solid #333; border-radius: 3px; cursor: pointer; text-align: left; }
   .sample:hover { background: #2e2e2e; }
   .sample-kind { color: #888; font-size: 12px; }
+  .raw-dialog { background: #1e1e1e; color: #ddd; border: 1px solid #555; border-radius: 4px; padding: 12px 16px; }
+  .raw-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+  .raw-dialog h3 { margin: 0 0 4px; font-size: 14px; }
+  .raw-size { margin: 0 0 10px; color: #999; }
+  .raw-row { display: flex; gap: 6px; align-items: center; margin: 5px 0; }
+  .raw-row span { width: 120px; color: #aaa; }
+  .raw-row input { width: 70px; background: #222; color: #ddd; border: 1px solid #444; }
+  .raw-row select { background: #222; color: #ddd; border: 1px solid #444; }
+  .raw-check { margin: 10px 0; color: #8f8; }
+  .raw-check.bad { color: #f88; }
+  .raw-buttons { display: flex; justify-content: flex-end; gap: 6px; }
+  .raw-buttons button { padding: 4px 14px; background: #2a2a2a; color: #ddd; border: 1px solid #444; border-radius: 3px; cursor: pointer; }
+  .raw-buttons button:disabled { opacity: 0.4; cursor: default; }
   #layers h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; color: #999; }
   #layers .empty { color: #777; }
   .layer { padding: 6px 0; border-bottom: 1px solid #2a2a2a; }

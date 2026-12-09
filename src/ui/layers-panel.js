@@ -32,8 +32,8 @@ function el(tag, props = {}, ...children) {
 
 // "+ Image", "+ Mask", "+ Model": open a file dialog, the chosen files are loaded as that kind.
 const OPEN_BUTTONS = [
-  ["+ Image", "image", ".nii,.gz"],
-  ["+ Mask", "mask", ".nii,.gz"],
+  ["+ Image", "image", ".nii,.gz,.npy,.raw"],
+  ["+ Mask", "mask", ".nii,.gz,.npy,.raw"],
   ["+ Model", "model", ".vtp,.stl,.vtk"],
 ];
 

@@ -4,11 +4,17 @@
 //   kindOf("brain_mask.nii.gz")     -> "mask"   (NIfTI with "mask" as a word in the name)
 //   await loadFile(view, file)      -> layer id (file: URL string or File)
 //   await loadFile(view, file, { kind: "mask" })   -> force the kind (e.g. ?mask=...)
+//   await loadFile(view, "a.raw", { askRaw })       -> askRaw(name, size) gives the .raw parameters
+//                                                      (src/ui/raw-dialog.js); null = cancelled, no layer
+//
+// .npy and .raw images are converted to NIfTI in memory (src/io/raw-reader.js).
 //
 // Created: 2026.12.09
 // Updated: 2026.12.09
 
-export const IMAGE_EXTENSIONS = [".nii", ".nii.gz"];
+import { npyToNifti, rawToNifti } from "./raw-reader.js";
+
+export const IMAGE_EXTENSIONS = [".nii", ".nii.gz", ".npy", ".raw"];
 export const MODEL_EXTENSIONS = [".vtp", ".stl", ".vtk"];  // .vtk: legacy PolyData
 
 // Default model colours and mask colour maps, used in turn when no colour is given.
@@ -40,12 +46,39 @@ export function kindOf(src) {
   return null;
 }
 
-export async function loadFile(view, src, { kind, ...opts } = {}) {
+async function readBuffer(src) {
+  if (typeof src !== "string") return src.arrayBuffer();
+  const res = await fetch(src);
+  if (!res.ok) throw new Error(`${src}: HTTP ${res.status}`);
+  return res.arrayBuffer();
+}
+
+// .npy / .raw -> File "<name>.nii"; .raw needs parameters from askRaw (null: cancelled)
+async function toNiftiFile(src, name, ext, askRaw) {
+  const buffer = await readBuffer(src);
+  let nii;
+  if (ext === ".npy") {
+    nii = npyToNifti(buffer);
+  } else {
+    if (!askRaw) throw new Error(`${name}: .raw needs its size and data type (no dialog given)`);
+    const params = await askRaw(name, buffer.byteLength);
+    if (!params) return null;
+    nii = rawToNifti(buffer, params);
+  }
+  return new File([nii], `${name}.nii`);
+}
+
+export async function loadFile(view, src, { kind, askRaw, ...opts } = {}) {
   const name = fileName(src);
   const ext = extension(name);
   kind ??= kindOf(src);
   if (kind === "image" || kind === "mask") {
-    if (!IMAGE_EXTENSIONS.includes(ext)) throw new Error(`${name}: ${kind === "image" ? "an image" : "a mask"} must be ${IMAGE_EXTENSIONS.join(" or ")}`);
+    if (!IMAGE_EXTENSIONS.includes(ext)) throw new Error(`${name}: ${kind === "image" ? "an image" : "a mask"} must be ${IMAGE_EXTENSIONS.join(", ")}`);
+    if (ext === ".npy" || ext === ".raw") {
+      src = await toNiftiFile(src, name, ext, askRaw);
+      if (!src) return null;
+      opts = { name, ...opts };
+    }
     if (kind === "image") return view.loadImage(src, opts);
     const color = opts.color ?? MASK_COLORMAPS[nextMaskColor++ % MASK_COLORMAPS.length];
     return view.loadMask(src, { ...opts, color });
