@@ -88,11 +88,11 @@ async function samplesSection(samplesUrl, onOpen) {
 }
 
 // "Scenes": ready-made sets of layers ([{ id, title, layers }]); a click calls onScene(scene).
-// No list (e.g. data/ not filled) -> no section. Open by default: switching scenes is its use.
+// No list (e.g. data/ not filled) -> no section. Closed by default, like Samples.
 async function scenesSection(scenes, onScene) {
   const list = await scenes;
   if (!list?.length) return null;
-  const box = el("details", { className: "samples", open: true }, el("summary", { textContent: `Scenes (${list.length})` }));
+  const box = el("details", { className: "samples" }, el("summary", { textContent: `Scenes (${list.length})` }));
   for (const scene of list) {
     const b = el("button", { type: "button", className: "sample", title: scene.source ?? scene.title },
       el("span", { textContent: scene.title ?? scene.id }),
