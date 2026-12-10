@@ -5,14 +5,19 @@
 //   const mask = await view.loadMask("data/image_mask.nii.gz", { color: "red" });
 //   const m = await view.loadModel("data/model.vtp", { color: [255, 200, 60] });
 //   view.setLayer(m, { opacity: 0.5 });
+//   view.setLayer(img, { cal_min: 0, cal_max: 50 });  // brightness window of an image
+//   view.onContrastChange(cb);  // after the window was changed with the right mouse button
+//
+// Mouse: left - crosshair (2D), rotate (3D); right drag - brightness / contrast of the background
+// image (window / level: down brighter, up darker; left more contrast, right less); middle drag - pan.
 //   view.niivue;  // raw NiiVue instance (escape hatch)
 //
 // Sources are a URL string or a File. Layers are addressed by id ("image-1", "model-2", ...).
 //
 // Created: 2026.12.09
-// Updated: 2026.12.09
+// Updated: 2026.12.10
 
-import { Niivue, NVImage, NVMesh, NVMeshLayerDefaults, SLICE_TYPE, SHOW_RENDER } from "@niivue/niivue";
+import { Niivue, NVImage, NVMesh, NVMeshLayerDefaults, SLICE_TYPE, SHOW_RENDER, DRAG_MODE } from "@niivue/niivue";
 import { readVtp } from "../io/vtk-reader.js";
 import { readVes } from "../io/ves-reader.js";
 import { fileName, extension } from "../io/formats.js";
@@ -106,6 +111,17 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
   });
   await nv.attachToCanvas(canvas);
   patchSliceRenderShader(nv);
+  nv.setMouseEventConfig({
+    leftButton: { primary: DRAG_MODE.crosshair, withCtrl: DRAG_MODE.crosshair },
+    rightButton: DRAG_MODE.windowing,
+    centerButton: DRAG_MODE.pan,
+  });
+  // NiiVue's windowing moves the window by gain intensity units per pixel: scale it to the data
+  // range of the background image, so that ~400 px of drag cover the whole range
+  canvas.addEventListener("mousedown", () => {
+    const v = nv.volumes[0];
+    if (v) nv.opts.windowingGainFactor = Math.max((v.global_max - v.global_min) / 400, 1e-6);
+  }, { capture: true });
 
   // id -> { id, name, type, obj, data, visible, opacity, color, colormap, scalar }
   //   obj: NVImage / NVMesh; data: { name: Float32Array } point scalars of a model (.vtp, .ves)
@@ -182,10 +198,13 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     return vol;
   }
 
+  // cal_min, cal_max: brightness window (default: NiiVue's robust range of the data)
   async function loadImage(src, { colormap = "gray", opacity = 1, cal_min, cal_max, name } = {}) {
     name ??= fileName(src);
-    const vol = await readVolume(src, { name, colormap, opacity, cal_min, cal_max });
-    return addLayer("image", name, vol, { opacity, colormap });
+    const vol = await readVolume(src, { name, colormap, opacity });
+    const id = addLayer("image", name, vol, { opacity, colormap });
+    if (cal_min !== undefined || cal_max !== undefined) setLayer(id, { cal_min, cal_max });
+    return id;
   }
 
   // Mask / label image: every value > 0 in one colour (a NiiVue colour map: red, green, blue, ...),
@@ -232,7 +251,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     return id;
   }
 
-  function setLayer(id, { visible, opacity, color, colormap, scalar } = {}) {
+  function setLayer(id, { visible, opacity, color, colormap, scalar, cal_min, cal_max } = {}) {
     const layer = getLayer(id);
     if (scalar !== undefined && layer.type === "model") applyScalar(layer, scalar);
     if (opacity !== undefined) layer.opacity = opacity;
@@ -244,6 +263,11 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
       // NVImage has no visibility flag: hide by opacity 0, keep the stored opacity
       if (opacity !== undefined || visible !== undefined) nv.setOpacity(nv.volumes.indexOf(layer.obj), shown);
       if (colormap !== undefined) nv.setColormap(layer.obj.id, colormap);
+      if (cal_min !== undefined || cal_max !== undefined) {
+        if (cal_min !== undefined) layer.obj.cal_min = cal_min;
+        if (cal_max !== undefined) layer.obj.cal_max = cal_max;
+        nv.updateGLVolume();
+      }
     } else {
       const meshId = layer.obj.id;
       if (opacity !== undefined) nv.setMeshProperty(meshId, "opacity", layer.opacity);
@@ -302,9 +326,29 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     setRender3d,
     setCrosshair3d,
     crosshair3d: () => nv.opts.show3Dcrosshair,
-    // [{ id, name, type, visible, opacity, color, colormap, scalar, scalars }]
+    // [{ id, name, type, visible, opacity, color, colormap, scalar, scalars, cal_min, cal_max, global_min, global_max }]
     //   color, scalar, scalars (point scalar names): models; a model with scalar = null has a solid colour
-    layers: () => [...layers.values()].map(({ obj, data, ...info }) => ({ ...info, scalars: Object.keys(data) })),
+    //   cal_min, cal_max (brightness window), global_min, global_max (data range): images and masks
+    layers: () => [...layers.values()].map(({ obj, data, ...info }) => ({
+      ...info, scalars: Object.keys(data),
+      ...(info.type !== "model" && { cal_min: obj.cal_min, cal_max: obj.cal_max,
+                                     global_min: obj.global_min, global_max: obj.global_max }),
+    })),
+    // cb(id): an image's brightness window was changed in the view (right mouse button drag;
+    // NiiVue's windowing mode sends no event: compare the windows when a mouse button is released)
+    onContrastChange: cb => {
+      const images = () => [...layers.values()].filter(l => l.type !== "model");
+      let seen = new Map();
+      const remember = () => { seen = new Map(images().map(l => [l.id, `${l.obj.cal_min} ${l.obj.cal_max}`])); };
+      canvas.addEventListener("mousedown", remember);
+      canvas.addEventListener("mouseup", () => {
+        for (const l of images()) if (seen.has(l.id) && seen.get(l.id) !== `${l.obj.cal_min} ${l.obj.cal_max}`) cb(l.id);
+      });
+      nv.onIntensityChange = vol => {
+        const layer = [...layers.values()].find(l => l.obj === vol);
+        if (layer) cb(layer.id);
+      };
+    },
     colormaps: () => nv.colormaps(),
     niivue: nv,
   };

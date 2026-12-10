@@ -1,18 +1,37 @@
-// Page glue for index.html: one volume view, files from ?file=... and drag-and-drop.
+// Page glue for index.html: one volume view, files from ?file=... and drag-and-drop,
+// ready-made scenes from data/scenes.json (scripts/make_scenes.py).
 //
 //   index.html?file=data/image.nii.gz&mask=data/image_mask.nii.gz&file=data/model.vtp
+//   index.html?scene=03     (id from data/scenes.json)
 //
 // ?mask= forces a NIfTI file to be a mask; dropped files are masks when "mask" is a word in the name.
 // Images are loaded first, then masks, then models, so the scene does not depend on the file order.
 //
 // Created: 2026.12.09
-// Updated: 2026.12.09
+// Updated: 2026.12.10
 
 import { createVolumeView } from "./views/volume-view.js";
 import { kindOf, loadFile, fileName, IMAGE_EXTENSIONS, MODEL_EXTENSIONS, MAT_EXTENSION } from "./io/formats.js";
 import { createLayersPanel } from "./ui/layers-panel.js";
 import { askRawParams } from "./ui/raw-dialog.js";
 import { askMatVariable } from "./ui/mat-dialog.js";
+
+const SCENES_URL = "data/scenes.json";
+
+// List of scenes ([{ id, title, source, layers: [{ file, kind, ...options }] }]), file relative
+// to the list; [] if there is none (data/ not filled).
+async function fetchScenes(url) {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return [];
+    const base = new URL(url, location.href);
+    return (await res.json()).map(s => ({
+      ...s, layers: s.layers.map(l => ({ ...l, file: new URL(l.file, base).href })),
+    }));
+  } catch {
+    return [];
+  }
+}
 
 const HINT = `use + Image / + Mask / + Model, or drop files here (${[...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS, MAT_EXTENSION].join(" ")})`;
 
@@ -23,20 +42,27 @@ export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = 
   };
 
   const view = await createVolumeView(canvas, { layout: "hero", render3d: "planes" });
+  const scenes = fetchScenes(SCENES_URL);
   const panel = panelEl
-    ? createLayersPanel(panelEl, view, { onOpen: (kind, files) => loadAll(files.map(src => ({ src, kind }))) })
+    ? createLayersPanel(panelEl, view, {
+        onOpen: (kind, files) => loadAll(files.map(src => ({ src, kind }))),
+        onScene: scene => loadScene(scene),
+        scenes,
+      })
     : null;
+  view.onContrastChange(() => panel?.refresh());  // keep the window sliders in step
 
-  // items: [{ src, kind }] - src: URL or File; kind: "image" | "mask" | "model" | null (unsupported)
+  // items: [{ src, kind, opts }] - src: URL or File; kind: "image" | "mask" | "model" | null (unsupported);
+  // opts (optional): layer options, e.g. { color, opacity, colormap, scalar }
   async function loadAll(items) {
     const order = { image: 0, mask: 1, model: 2 };
     const sorted = [...items].sort((a, b) => (order[a.kind] ?? 3) - (order[b.kind] ?? 3));
     const errors = [];
     const t0 = performance.now();
-    for (const { src, kind } of sorted) {
+    for (const { src, kind, opts } of sorted) {
       status(`loading ${fileName(src)}...`);
       try {
-        await loadFile(view, src, { ...(kind && { kind }), askRaw: askRawParams, askMat: askMatVariable });
+        await loadFile(view, src, { ...opts, ...(kind && { kind }), askRaw: askRawParams, askMat: askMatVariable });
       } catch (e) {
         console.error(e);
         errors.push(e.message);
@@ -49,6 +75,14 @@ export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = 
     else status(`${names} (${ms} ms)`);
   }
 
+  // A scene replaces all layers; the URL becomes ?scene=<id>, so it can be reloaded or shared.
+  async function loadScene(scene) {
+    for (const { id } of view.layers()) view.removeLayer(id);
+    panel?.refresh();
+    history.replaceState(null, "", `?scene=${encodeURIComponent(scene.id)}`);
+    await loadAll(scene.layers.map(({ file, kind, ...opts }) => ({ src: file, kind, opts })));
+  }
+
   // drag-and-drop (NiiVue's own handler is off, so every file goes through our layers)
   dropTarget.addEventListener("dragover", e => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
   dropTarget.addEventListener("drop", e => {
@@ -58,6 +92,13 @@ export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = 
   });
 
   const params = new URLSearchParams(location.search);
+  const sceneId = params.get("scene");
+  if (sceneId) {
+    const scene = (await scenes).find(s => s.id === sceneId);
+    if (scene) await loadScene(scene);
+    else status(`ERROR: no scene "${sceneId}" in ${SCENES_URL}`, false);
+    return view;
+  }
   const items = [
     ...params.getAll("file").map(src => ({ src, kind: kindOf(src) })),
     ...params.getAll("mask").map(src => ({ src, kind: "mask" })),

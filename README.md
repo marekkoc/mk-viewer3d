@@ -30,6 +30,18 @@ python scripts/make_sample_data.py --src /path/to/mk_vtk-sample-data
 
 The script also writes `data/samples.json`, the list shown in the "Samples" section of the page.
 
+Ready-made scenes (sets of layers) that show the 3D content of the mk_vtk examples 03, 05, 09, 10,
+11, 12 and 13 are made by a second script, in the same environment (it also needs `mk_vtk`
+itself), after `make_sample_data.py`:
+
+```bash
+python scripts/make_scenes.py --src /path/to/mk_vtk-sample-data
+```
+
+It writes the files to `data/scenes/` and the list to `data/scenes.json`
+(`[{ id, title, source, layers: [{ file, kind, color, opacity, colormap, scalar, cal_min, cal_max }] }]`,
+`file` relative to the list; options other than `file` and `kind` are optional).
+
 ## Using the page
 
 - **Open files:** the "+ Image", "+ Mask" and "+ Model" buttons, or drag and drop files onto the page.
@@ -37,9 +49,14 @@ The script also writes `data/samples.json`, the list shown in the "Samples" sect
 - **URL:** `index.html?file=data/image.nii.gz&mask=data/image_mask.nii.gz&file=data/model.vtp`;
   `?file=` chooses the kind from the file name, `?mask=` loads a mask. Images are loaded first,
   then masks, then models.
+- **Scenes:** one click replaces all layers with a scene from `data/scenes.json`;
+  the URL becomes `index.html?scene=03`, which loads the scene directly.
 - **Samples:** one click loads a test file listed in `data/samples.json`.
-- **Layers:** visibility, opacity, colour map (images, masks), colour or "colour by" a point
-  scalar (models), and "×" to remove the layer.
+- **Layers:** visibility, opacity, colour map (images, masks), brightness window ("window":
+  min and max sliders, images), colour or "colour by" a point scalar (models), and "×" to remove the layer.
+- **Mouse:** left button - crosshair on the slices, rotate in 3D; right button drag on a slice -
+  brightness and contrast of the background image (down brighter, up darker; left more contrast,
+  right less); middle button drag - pan; wheel - zoom (3D) or change slice (2D).
 - **3D crosshair:** the crosshair button (off by default) shows the cursor lines in the 3D view.
 - In the 3D view the three slice planes are drawn with the image and its masks on them.
 
@@ -70,8 +87,11 @@ const tree = await view.loadModel("data/model.vtp",
                                   { scalar: "radius_mm", colormap: "warm" });      // .vtp, .stl, .vtk, .ves
 
 view.setLayer(tree, { opacity: 0.5 });          // visible, opacity, color, colormap, scalar
+view.setLayer(img, { cal_min: 0, cal_max: 50 }); // brightness window of an image
+view.onContrastChange(id => ...);               // the window was changed with the mouse
 view.removeLayer(mask);
-view.layers();                                  // [{ id, name, type, visible, opacity, color, colormap, scalar, scalars }]
+view.layers();                                  // [{ id, name, type, visible, opacity, color, colormap, scalar, scalars,
+                                                //    cal_min, cal_max, global_min, global_max }]
 view.setLayout("grid");                         // "hero" | "grid" | "3d" | "2d"
 await view.setRender3d("volume");               // "planes" | "volume"
 view.setCrosshair3d(true);  view.crosshair3d(); // 3D crosshair on / off
@@ -85,7 +105,7 @@ The page needs an import map for NiiVue (see `index.html`).
 
 ```
 index.html                  viewer page
-src/app.js                  page glue: open buttons, drag-and-drop, ?file= / ?mask=
+src/app.js                  page glue: open buttons, drag-and-drop, ?file= / ?mask= / ?scene=
 src/views/volume-view.js    NiiVue wrapper: slices + 3D, images, masks, models, layers
 src/io/formats.js           file name -> loader; .npy / .raw / .mat conversion
 src/io/vtk-reader.js        .vtp reader (vtk.js) -> points, triangles, point scalars
@@ -93,12 +113,13 @@ src/io/raw-reader.js        .npy and .raw -> NIfTI in memory
 src/io/ves-reader.js        .ves vessel tree -> cylinders
 src/io/mat-reader.js        MATLAB 5 .mat reader
 src/io/tube-mesh.js         cylinder and sphere meshes
-src/ui/layers-panel.js      open buttons, Samples, layers, 3D crosshair button
+src/ui/layers-panel.js      open buttons, Scenes, Samples, layers, 3D crosshair button
 src/ui/raw-dialog.js        .raw parameters dialog
 src/ui/mat-dialog.js        .mat variable dialog
 lib/                        third-party libraries, pinned (see lib/VERSIONS.md)
 scripts/vendor.sh           downloads the libraries into lib/
 scripts/make_sample_data.py makes local test data in data/ and data/samples.json
+scripts/make_scenes.py      makes scenes from the mk_vtk examples in data/scenes/ and data/scenes.json
 scripts/serve.sh            local web server on port 7600
 ```
 

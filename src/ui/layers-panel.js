@@ -1,5 +1,6 @@
-// Layers panel: one row per view layer - visibility, opacity, colour map (images), and for models
-// "colour by" (solid / a point scalar) with a colour palette or a colour map.
+// Layers panel: one row per view layer - visibility, opacity, colour map and brightness window
+// (min / max, images), and for models "colour by" (solid / a point scalar) with a colour palette
+// or a colour map.
 // Model colours are a swatch palette inside the panel: the native <input type="color"> opens
 // a system dialog that can fall off screen when the panel sits at the window edge.
 //
@@ -9,9 +10,11 @@
 //
 // With onOpen, a "Samples" list from data/samples.json (option samplesUrl; written by
 // scripts/make_sample_data.py) loads test files with one click.
+// With onScene and scenes (a promise of the data/scenes.json list, written by
+// scripts/make_scenes.py), a "Scenes" list: one click calls onScene(scene).
 //
 // Created: 2026.12.09
-// Updated: 2026.12.09
+// Updated: 2026.12.10
 
 // Colour maps offered first (if NiiVue has them); the full NiiVue list follows.
 const PREFERRED_COLORMAPS = ["gray", "red", "green", "blue", "hot", "warm", "cool", "plasma", "viridis", "inferno", "winter"];
@@ -76,6 +79,22 @@ async function samplesSection(samplesUrl, onOpen) {
   return box;
 }
 
+// "Scenes": ready-made sets of layers ([{ id, title, layers }]); a click calls onScene(scene).
+// No list (e.g. data/ not filled) -> no section. Open by default: switching scenes is its use.
+async function scenesSection(scenes, onScene) {
+  const list = await scenes;
+  if (!list?.length) return null;
+  const box = el("details", { className: "samples", open: true }, el("summary", { textContent: `Scenes (${list.length})` }));
+  for (const scene of list) {
+    const b = el("button", { type: "button", className: "sample", title: scene.source ?? scene.title },
+      el("span", { textContent: scene.title ?? scene.id }),
+      el("span", { className: "sample-kind", textContent: `${scene.layers.length} layers` }));
+    b.onclick = () => onScene(scene);
+    box.append(b);
+  }
+  return box;
+}
+
 // Toggle of the 3D crosshair: an icon button, pressed while the crosshair is shown.
 const CROSSHAIR_ICON = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5">
   <circle cx="8" cy="8" r="4.5"/><path d="M8 1v4M8 11v4M1 8h4M11 8h4"/></svg>`;
@@ -99,6 +118,30 @@ function colormapSelect(view, current, onChange) {
   return select;
 }
 
+// Brightness window of an image: "min" and "max" sliders over the data range, with their values.
+function windowControls(view, layer) {
+  const lo = layer.global_min, hi = layer.global_max;
+  const step = Number.isInteger(lo) && Number.isInteger(hi) && hi - lo >= 50 ? 1 : (hi - lo) / 200 || 1;
+  const fmt = v => (Math.abs(v) >= 100 || Number.isInteger(v) ? Math.round(v) : Number(v.toPrecision(3))).toString();
+  const value = el("span", { className: "window-value" });
+  const min = el("input", { type: "range", min: lo, max: hi, step, value: layer.cal_min, title: "window min" });
+  const max = el("input", { type: "range", min: lo, max: hi, step, value: layer.cal_max, title: "window max" });
+  const show = () => { value.textContent = `${fmt(Number(min.value))}–${fmt(Number(max.value))}`; };
+  min.oninput = () => {
+    if (Number(min.value) > Number(max.value)) max.value = min.value;
+    view.setLayer(layer.id, { cal_min: Number(min.value), cal_max: Number(max.value) });
+    show();
+  };
+  max.oninput = () => {
+    if (Number(max.value) < Number(min.value)) min.value = max.value;
+    view.setLayer(layer.id, { cal_min: Number(min.value), cal_max: Number(max.value) });
+    show();
+  };
+  show();
+  return el("div", { className: "layer-controls", title: "brightness window (or right mouse button drag on a slice)" },
+    el("span", { textContent: "window" }), min, max, value);
+}
+
 function layerRow(view, layer, refresh) {
   const set = props => view.setLayer(layer.id, props);
 
@@ -113,6 +156,7 @@ function layerRow(view, layer, refresh) {
   let swatches = "";
   if (layer.type !== "model") {
     controls.append(colormapSelect(view, layer.colormap, colormap => set({ colormap })));
+    if (layer.type === "image") colourBy = windowControls(view, layer);
   } else {
     if (layer.scalars.length) {
       const select = el("select", { title: "colour by" });
@@ -148,14 +192,18 @@ function layerRow(view, layer, refresh) {
     controls, colourBy, swatches);
 }
 
-export function createLayersPanel(container, view, { onOpen = null, samplesUrl = "data/samples.json" } = {}) {
+export function createLayersPanel(container, view,
+                                  { onOpen = null, samplesUrl = "data/samples.json", onScene = null, scenes = null } = {}) {
   let samples = null;  // built once, so its open / closed state survives refresh()
   if (onOpen && samplesUrl) samplesSection(samplesUrl, onOpen).then(box => { samples = box; refresh(); });
+  let sceneList = null;
+  if (onScene && scenes) scenesSection(scenes, onScene).then(box => { sceneList = box; refresh(); });
 
   function refresh() {
     const layers = view.layers();
     container.replaceChildren(
       el("div", { className: "open-buttons" }, ...(onOpen ? openButtons(onOpen).childNodes : []), crosshairButton(view)),
+      sceneList ?? "",
       samples ?? "",
       el("h2", { textContent: "Layers" }),
       ...(layers.length ? layers.map(l => layerRow(view, l, refresh)) : [el("p", { className: "empty", textContent: "no layers" })]));
