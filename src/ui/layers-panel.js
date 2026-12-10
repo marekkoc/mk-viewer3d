@@ -12,6 +12,7 @@
 // scripts/make_sample_data.py) loads test files with one click.
 // With onScene and scenes (a promise of the data/scenes.json list, written by
 // scripts/make_scenes.py), a "Scenes" list: one click calls onScene(scene).
+// With images or masks loaded: projection controls (off / MIP / MinIP, axis, slab thickness).
 //
 // Created: 2026.12.09
 // Updated: 2026.12.10
@@ -126,6 +127,39 @@ function colormapSelect(view, current, onChange) {
   return select;
 }
 
+// Projection of the images and masks: off / MIP / MinIP, the axis (the view switches to that
+// 2D slice) and the slab thickness in mm (the slider's right end: the whole volume).
+function projectionControls(view) {
+  const p = view.projection();
+  const select = (values, current, title) => {
+    const sel = el("select", { title });
+    for (const v of values) sel.append(el("option", { value: v, textContent: v, selected: v === current }));
+    return sel;
+  };
+  const mode = select(["off", "MIP", "MinIP"], p.mode, "maximum / minimum intensity projection");
+  const axis = select(["axial", "coronal", "sagittal"], p.axis, "projection axis (the 2D view)");
+  const slab = el("input", { type: "range", min: 1, step: 1, title: "slab thickness (mm); right end: the whole volume" });
+  const value = el("span", { className: "window-value" });
+  const setRange = () => {
+    const full = Math.max(2, Math.ceil(view.extentMM(axis.value)));
+    slab.max = full;
+    slab.value = Number.isFinite(view.projection().slabMM) ? Math.min(view.projection().slabMM, full) : full;
+  };
+  const show = () => { value.textContent = Number(slab.value) >= Number(slab.max) ? "full" : `${slab.value} mm`; };
+  const enable = () => { axis.disabled = slab.disabled = mode.value === "off"; };
+  const slabMM = () => (Number(slab.value) >= Number(slab.max) ? Infinity : Number(slab.value));
+  mode.onchange = () => { enable(); view.setProjection({ mode: mode.value, axis: axis.value, slabMM: slabMM() }); };
+  axis.onchange = () => { setRange(); show(); view.setProjection({ axis: axis.value, slabMM: slabMM() }); };
+  slab.oninput = show;
+  slab.onchange = () => view.setProjection({ slabMM: slabMM() });  // on release: the projection takes ~1 s
+  setRange();
+  show();
+  enable();
+  return el("div", { className: "projection" },
+    el("div", { className: "layer-controls" }, el("span", { textContent: "projection" }), mode, axis),
+    el("div", { className: "layer-controls" }, el("span", { textContent: "slab" }), slab, value));
+}
+
 // Brightness window of an image: "min" and "max" sliders over the data range, with their values.
 function windowControls(view, layer) {
   const lo = layer.global_min, hi = layer.global_max;
@@ -213,6 +247,7 @@ export function createLayersPanel(container, view,
       el("div", { className: "open-buttons" }, ...(onOpen ? openButtons(onOpen).childNodes : []), crosshairButton(view)),
       sceneList ?? "",
       samples ?? "",
+      layers.some(l => l.type !== "model") ? projectionControls(view) : "",
       el("h2", { textContent: "Layers" }),
       ...(layers.length ? layers.map(l => layerRow(view, l, refresh)) : [el("p", { className: "empty", textContent: "no layers" })]));
   }

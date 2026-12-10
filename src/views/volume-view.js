@@ -7,6 +7,8 @@
 //   view.setLayer(m, { opacity: 0.5 });
 //   view.setLayer(img, { cal_min: 0, cal_max: 50 });  // brightness window of an image
 //   view.onContrastChange(cb);  // after the window was changed with the right mouse button
+//   view.setProjection({ mode: "MIP", axis: "axial", slabMM: 20 });  // slab MIP on one 2D view
+//   view.setProjection({ mode: "off" });                                // back to the data and layout
 //
 // Mouse: left - crosshair (2D), rotate (3D); right drag - brightness / contrast of the background
 // image (window / level: down brighter, up darker; left more contrast, right less); middle drag - pan.
@@ -30,6 +32,46 @@ async function readBuffer(src) {
   const res = await fetch(src);
   if (!res.ok) throw new Error(`${src}: HTTP ${res.status}`);
   return res.arrayBuffer();
+}
+
+// Projection: RAS axis of the view normal and the NiiVue 2D view of each axis name
+const PROJECTION_MODES = ["off", "MIP", "MinIP"];
+const PROJECTION_AXES = { sagittal: 0, coronal: 1, axial: 2 };
+const PROJECTION_VIEWS = { sagittal: SLICE_TYPE.SAGITTAL, coronal: SLICE_TYPE.CORONAL, axial: SLICE_TYPE.AXIAL };
+
+// Slab projection along native voxel axis a: every voxel gets the max (or min) of the voxels
+// within half voxels before and after it on its line, so each slice of the result is the
+// projection of a slab centred on it (scrolling moves the slab). half >= n - 1: whole line.
+// src, out: typed arrays of one 3D frame (x fastest); out may not be src.
+function projectVolume(src, out, dims, a, half, useMax) {
+  const strides = [1, dims[0], dims[0] * dims[1]];
+  const [o1, o2] = [0, 1, 2].filter(x => x !== a);
+  const n = dims[a], step = strides[a];
+  const line = new Float64Array(n);
+  const dq = new Int32Array(n);  // indices of a monotonic deque (sliding window max / min)
+  const keep = useMax ? (x, y) => x > y : (x, y) => x < y;
+  for (let q = 0; q < dims[o2]; q++) {
+    for (let p = 0; p < dims[o1]; p++) {
+      const base = p * strides[o1] + q * strides[o2];
+      for (let i = 0; i < n; i++) line[i] = src[base + i * step];
+      if (half >= n - 1) {
+        let m = line[0];
+        for (let i = 1; i < n; i++) if (keep(line[i], m)) m = line[i];
+        for (let i = 0; i < n; i++) out[base + i * step] = m;
+        continue;
+      }
+      let head = 0, tail = 0, next = 0;
+      for (let i = 0; i < n; i++) {
+        const hi = Math.min(n - 1, i + half);
+        for (; next <= hi; next++) {
+          while (tail > head && !keep(line[dq[tail - 1]], line[next])) tail--;
+          dq[tail++] = next;
+        }
+        while (dq[head] < i - half) head++;
+        out[base + i * step] = line[dq[head]];
+      }
+    }
+  }
 }
 
 function minMax(values) {
@@ -203,6 +245,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     name ??= fileName(src);
     const vol = await readVolume(src, { name, colormap, opacity });
     const id = addLayer("image", name, vol, { opacity, colormap });
+    if (projection.mode !== "off") applyProjection(getLayer(id));
     if (cal_min !== undefined || cal_max !== undefined) setLayer(id, { cal_min, cal_max });
     return id;
   }
@@ -212,7 +255,9 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
   async function loadMask(src, { color = "red", opacity = 0.5, name } = {}) {
     name ??= fileName(src);
     const vol = await readVolume(src, { name, colormap: color, opacity, cal_min: 0.5, cal_max: 1, trustCalMinMax: true });
-    return addLayer("mask", name, vol, { opacity, colormap: color });
+    const id = addLayer("mask", name, vol, { opacity, colormap: color });
+    if (projection.mode !== "off") applyProjection(getLayer(id));
+    return id;
   }
 
   // color: [r, g, b] 0-255; default: the colour in a .ves file, else fallbackColor, else white
@@ -286,13 +331,55 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     if (layer.type === "model") nv.removeMesh(layer.obj);
     else nv.removeVolume(layer.obj);
     layers.delete(id);
+    originals.delete(layer.obj);
     updateColorbars();
     resetCrosshair3D();
     nv.drawScene();
   }
 
+  // --- projection (MIP / MinIP) ----------------------------------------------------------
+  // Images and masks get the projected data (masks always MIP, so they cover the image's
+  // structures); the original data is kept and put back with mode "off". While a projection is
+  // on, the view shows one 2D slice of the projection axis; "off" restores the layout.
+  let projection = { mode: "off", axis: "axial", slabMM: Infinity };
+  const originals = new Map();  // NVImage -> copy of its original first frame
+
+  function applyProjection(layer) {
+    const vol = layer.obj;
+    const dims = vol.hdr.dims.slice(1, 4);
+    const nVox = dims[0] * dims[1] * dims[2];
+    if (!originals.has(vol)) originals.set(vol, vol.img.slice(0, nVox));
+    const src = originals.get(vol);
+    if (projection.mode === "off") {
+      vol.img.set(src);
+      originals.delete(vol);
+      return;
+    }
+    const a = Math.abs(vol.permRAS[PROJECTION_AXES[projection.axis]]) - 1;  // native voxel axis
+    const half = Number.isFinite(projection.slabMM)
+      ? Math.max(0, Math.round(projection.slabMM / vol.hdr.pixDims[a + 1] / 2))
+      : dims[a];
+    projectVolume(src, vol.img, dims, a, half, layer.type === "mask" || projection.mode === "MIP");
+  }
+
+  // mode: "off" | "MIP" | "MinIP"; axis: "axial" | "coronal" | "sagittal";
+  // slabMM: slab thickness in mm (Infinity: the whole volume). Omitted options keep their value.
+  function setProjection({ mode = projection.mode, axis = projection.axis, slabMM = projection.slabMM } = {}) {
+    if (!PROJECTION_MODES.includes(mode)) throw new Error(`unknown projection: ${mode} (use ${PROJECTION_MODES.join(", ")})`);
+    if (!(axis in PROJECTION_AXES)) throw new Error(`unknown axis: ${axis} (use ${Object.keys(PROJECTION_AXES).join(", ")})`);
+    const wasOn = projection.mode !== "off";
+    projection = { mode, axis, slabMM: slabMM > 0 ? slabMM : Infinity };
+    for (const layer of layers.values()) if (layer.type !== "model") applyProjection(layer);
+    nv.updateGLVolume();
+    if (mode !== "off") nv.setSliceType(PROJECTION_VIEWS[axis]);
+    else if (wasOn) setLayout(currentLayout);
+    nv.drawScene();
+  }
+
+  let currentLayout = layout;
   function setLayout(name) {
     if (!LAYOUTS.includes(name)) throw new Error(`unknown layout: ${name} (use ${LAYOUTS.join(", ")})`);
+    currentLayout = name;
     if (name === "3d") {
       nv.setSliceType(SLICE_TYPE.RENDER);
       return;
@@ -326,6 +413,15 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     setRender3d,
     setCrosshair3d,
     crosshair3d: () => nv.opts.show3Dcrosshair,
+    setProjection,
+    projection: () => ({ ...projection }),
+    // extent in mm of the background image along an axis name (for a slab thickness slider); 0: no image
+    extentMM: axis => {
+      const vol = nv.volumes[0];
+      if (!vol) return 0;
+      const a = Math.abs(vol.permRAS[PROJECTION_AXES[axis]]) - 1;
+      return vol.hdr.dims[a + 1] * vol.hdr.pixDims[a + 1];
+    },
     // [{ id, name, type, visible, opacity, color, colormap, scalar, scalars, cal_min, cal_max, global_min, global_max }]
     //   color, scalar, scalars (point scalar names): models; a model with scalar = null has a solid colour
     //   cal_min, cal_max (brightness window), global_min, global_max (data range): images and masks
