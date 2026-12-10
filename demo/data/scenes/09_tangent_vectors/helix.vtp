@@ -1,0 +1,67 @@
+<?xml version="1.0"?>
+<VTKFile type="PolyData" version="0.1" byte_order="LittleEndian" header_type="UInt32" compressor="vtkZLibDataCompressor">
+  <PolyData>
+    <Piece NumberOfPoints="608" NumberOfVerts="0" NumberOfLines="0" NumberOfStrips="190" NumberOfPolys="0">
+      <PointData>
+        <DataArray type="Float64" Name="tangents" NumberOfComponents="3" format="binary" RangeMin="0.9999999999999999" RangeMax="1">
+          AQAAAACAAAAAOQAADAIAAA==eF7t209I03EYx3Hxsrx4sw5LQQgk8bKImJl9J8GE6CgIHYqg3aQp6MkhJEh/Ll6k4kflDoMhBEGEl7DvoR1qsMFEjAYpMiT/zJ8MJ0IodPj+JujtA0/wPPBcX7f35fv78Xyfb7in9uRhuWhfb6aapiZ88zd7sjoU+27CQjwy3d1ZWf9tQ5W1RMjbNfN3og9qx3Ic7eXmaK86rdvEs8X2+I7taOlqe9y9YdLCHO3l5mivOq1PbI811+L7NpOfrea/fDbvhTnay83RXnVaT12/PfphqWrHrsZ9e+OXTQtztJebo73qtD7X9LReildsXylVGMhtiXO0l5ujveq0fjcydLCwkLPerU9+oe7bd8Ic7eXmaK86rZdf9LfOPFoxPzb2lls/7olztJebo73qtB7daUtevPTH3B9cuvxyYNNmhDnay83RXnVaz5pM8vmIb64dfovcKxVPv8tSHO3l5miv+v/xLuenc2lpjvZyc7RXncZ7g3Np2J1L4hzt5eZorzqt/zz7XyrO0V5ujvaq03osmEu8dXMJ4wlztJebo73qtP4qmEvfdHNpcY72cnO0V53WJ4N7yXF3L2nSwhzt5eZorzqtN/ZSvrq9FJsV5mgvN0d71Wn93F6iOEd7uTnaq07rjb30C24v3XrCHO3l5mivOq1f6XHvkt64d0n2KHiXJMXRXm6O9nLzf19HTKI=
+          <InformationKey name="L2_NORM_RANGE" location="vtkDataArray" length="2">
+            <Value index="0">
+              1
+            </Value>
+            <Value index="1">
+              1
+            </Value>
+          </InformationKey>
+        </DataArray>
+      </PointData>
+      <CellData>
+      </CellData>
+      <Points>
+        <DataArray type="Float64" Name="Points" NumberOfComponents="3" format="binary" RangeMin="9.854658756242266" RangeMax="20.729917085211202">
+          AQAAAACAAAAAOQAAABQAAA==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
+          <InformationKey name="L2_NORM_RANGE" location="vtkDataArray" length="2">
+            <Value index="0">
+              9.8546587562
+            </Value>
+            <Value index="1">
+              20.729917085
+            </Value>
+          </InformationKey>
+        </DataArray>
+      </Points>
+      <Verts>
+        <DataArray type="Int64" Name="connectivity" format="binary" RangeMin="1e+299" RangeMax="-1e+299">
+          AAAAAACAAAAAAAAA
+        </DataArray>
+        <DataArray type="Int64" Name="offsets" format="binary" RangeMin="1e+299" RangeMax="-1e+299">
+          AAAAAACAAAAAAAAA
+        </DataArray>
+      </Verts>
+      <Lines>
+        <DataArray type="Int64" Name="connectivity" format="binary" RangeMin="1e+299" RangeMax="-1e+299">
+          AAAAAACAAAAAAAAA
+        </DataArray>
+        <DataArray type="Int64" Name="offsets" format="binary" RangeMin="1e+299" RangeMax="-1e+299">
+          AAAAAACAAAAAAAAA
+        </DataArray>
+      </Lines>
+      <Strips>
+        <DataArray type="Int64" Name="connectivity" format="binary" RangeMin="0" RangeMax="607">
+          AQAAAACAAACAHAAAGQUAAA==eF5d2EWYkGUYRmGGHLq7hh66u4YeujulJERCQQWUoVPp7g4llUYplQ5pEJAWEEVQWsDN+Recd3NvzubZfdcXEu3di4uhGB1DMJ66GOriq4upLoG6WOoSqoutLpG6OOoSqwsu6IJdQZcEk2JqTIapMDmmxBSYBjNjWsyE6TAjpscMmAXDMDeGY1Z1edRlU5dXXXZ1+dTlUJdfXU51BdTlUldQXZi6YFfQFcLCWBKLYAksisWxGJbCilgaK2AZLI9lsRxWwgisiZFYWV0tdVXU1VZXVV0dddXU1VVXXV09dTXU1VcXoS7YFXQNsCE2x0bYDBtjU2yCLbA9tsR22ArbYmtsg+9hB+yO3bCjuh7qOqnrqa6zug/UdVHXS11XdR+qe19db3Ud1AW7gq4P9sVPsB8OwI+wP36Mn+IQ/Ay/wIH4OQ7CwTgUo3AsjsFh6sapG65uvLoR6iaoG6nuS3Wj1H2lbrS6ieqi1AW7gm4STsaZOAVn4FScjtNwFi7E2bgA5+B8nIvzcDEuwtW4CpeoW6Nuqbqv1S1T94265erWqluhbp26lerWq1ukLtgVdBtwI27FTbgFv8XN+B1uw924HX/AHfg97sRduBf34CE8iPvUHVa3X90RdT+qO6ruJ3XH1P2s7ri6A+pOqNujLtgVdCfxFzyPp/AcnsazeAYv4G94Ea/iJbyCv+JlvI7X8B7exRvq7qu7qe4PdbfUPVB3W92f6u6o+0vd7+oeqrumLtgVdH/jI3yGj/Ep/oNP8F98jm/xBb7Bl/gaX+F/GBI87DEuhmL0kHe7eOpiqIuvLqa6BOpiqUuoLra6ROriqEusLpq6UHVJMCmmxmSYCpNjSkyBaTAzpsVMmA4zYnrMgFkwDHNjOGZVl0ddNnV51WVXl09dDnX51eVUV0BdLnUF1YWpC1dXCAtjSSyCJbAoFsdiWAorYmmsgGWwPJbFclgJI7AmRmJldbXUVVFXW11VdXXUVVNXV111dfXU1VBXX12Eukh1DbAhNsdG2AwbY1Nsgi2wPbbEdtgK22JrbIPvYQfsjt2wo7oe6jqp66mus7oP1HVR10tdV3UfqntfXW91HdR1U9cH++In2A8H4EfYHz/GT3EIfoZf4ED8HAfhYByKUTgWx+AwdePUDVc3Xt0IdRPUjVT3pbpR6r5SN1rdRHVR6saom4STcSZOwRk4FafjNJyFC3E2LsA5OB/n4jxcjItwNa7CJerWqFuq7mt1y9R9o265urXqVqhbp26luvXqFqlbpW4DbsStuAm34Le4Gb/Dbbgbt+MPuAO/x524C/fiHjyEB3GfusPq9qs7ou5HdUfV/aTumLqf1R1Xd0DdCXV71B1UdxJ/wfN4Cs/haTyLZ/AC/oYX8Spewiv4K17G63gN7+FdvKHuvrqb6v5Qd0vdA3W31f2p7o66v9T9ru6humvq7qr7Gx/hM3yMT/EffIL/4nN8iy/wDb7E1/gK/8OQ4OMe42IoRo/+bhdPXQx18dXFVJdAXSx1CdXFVpdIXRx1idVFUxeqLgkmxdSYDFNhckyJKTANZsa0mAnTYUZMjxkwC4ZhbgzHrOryqMumLq+67OryqcuhLr+6nOoKqMulrqC6MHXh6gphYSyJRbAEFsXiWAxLYUUsjRWwDJbHslgOK2EE1sRIrKyulroq6mqrq6qujrpq6uqqq66unroa6uqri1AXqa4BNsTm2AibYWNsik2wBbbHltgOW2FbbI1t8H9rfJJo
+        </DataArray>
+        <DataArray type="Int64" Name="offsets" format="binary" RangeMin="4" RangeMax="912">
+          AQAAAACAAADwBQAAOwEAAA==eF4txRFgAgEAAMDfFgRBEARBEASDIAiCIAiCYBAMgiAIgiAIgkEwCIIgCIIgCIIgCAbBIAiCIAiCQRAEwaA7uVDwFHbEUcccd8JJp51x1jnnXXDRJZddcdU1191w0y233XHXPfc98NAjjz3x1DPPvfDKG/9461/vvPfBR5988dU33/1w8PIs5LAjjjrupFNO+90ZZ51z3gWXXPGHq/50zXU33HTLHff85b6/PfDQI4898cwLL73y2hv/eOtf73zwyWdf/Oerb7774eD1WdhRxxx3wkmnnPa7M8654KJLLrviD1f96Zobbrntjrvu+ct9f3vgkSeeeua5F1565bU33nrnvQ8++uSzL/7z1XcHb89CDjviqGOOO+Gk084465zzLrjoksuuuOqa62646Zbb7rjrnvse+B9CvlfU
+        </DataArray>
+      </Strips>
+      <Polys>
+        <DataArray type="Int64" Name="connectivity" format="binary" RangeMin="1e+299" RangeMax="-1e+299">
+          AAAAAACAAAAAAAAA
+        </DataArray>
+        <DataArray type="Int64" Name="offsets" format="binary" RangeMin="1e+299" RangeMax="-1e+299">
+          AAAAAACAAAAAAAAA
+        </DataArray>
+      </Polys>
+    </Piece>
+  </PolyData>
+</VTKFile>

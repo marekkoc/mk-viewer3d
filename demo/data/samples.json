@@ -1,0 +1,79 @@
+[
+  {
+    "file": "bg01cm_x1.nii.gz",
+    "kind": "image",
+    "title": "bg01 brain image crop with vessels"
+  },
+  {
+    "file": "bg01cm_x1_vessels_mask.nii.gz",
+    "kind": "mask",
+    "title": "bg01 vessel mask"
+  },
+  {
+    "file": "vessels_bg01.vtp",
+    "kind": "model",
+    "title": "bg01 vessel surface"
+  },
+  {
+    "file": "voxels3.vtk",
+    "kind": "model",
+    "title": "three voxels (legacy .vtk)"
+  },
+  {
+    "files": [
+      "dicom/phantom_t1_tse_tra_2mm/IM_0001.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0002.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0003.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0004.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0005.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0006.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0007.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0008.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0009.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0010.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0011.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0012.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0013.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0014.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0015.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0016.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0017.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0018.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0019.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0020.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0021.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0022.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0023.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0024.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0025.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0026.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0027.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0028.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0029.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0030.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0031.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0032.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0033.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0034.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0035.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0036.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0037.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0038.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0039.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0040.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0041.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0042.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0043.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0044.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0045.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0046.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0047.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0048.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0049.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0050.dcm",
+      "dicom/phantom_t1_tse_tra_2mm/IM_0051.dcm"
+    ],
+    "kind": "dicom",
+    "title": "phantom MR, DICOM series T1 TSE (51 files)"
+  }
+]

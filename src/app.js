@@ -1,5 +1,8 @@
 // Page glue for index.html: one volume view, files from ?file=... and drag-and-drop,
 // ready-made scenes from data/scenes.json (scripts/make_scenes.py).
+// Data folder: data/ if it has samples.json (local test data, not in git), else demo/data/
+// (scripts/make_demo_data.py, in git: the GitHub Pages demo). Samples, Scenes and the example
+// link (option exampleLink, an <a> element) use it.
 //
 //   index.html?file=data/image.nii.gz&mask=data/image_mask.nii.gz&file=data/model.vtp
 //   index.html?scene=03     (id from data/scenes.json)
@@ -20,7 +23,19 @@ import { createLayersPanel } from "./ui/layers-panel.js";
 import { askRawParams } from "./ui/raw-dialog.js";
 import { askMatVariable } from "./ui/mat-dialog.js";
 
-const SCENES_URL = "data/scenes.json";
+const DATA_DIRS = ["data/", "demo/data/"];
+
+// The first data folder that has samples.json; "data/" if none.
+async function findDataDir() {
+  for (const dir of DATA_DIRS) {
+    try {
+      if ((await fetch(`${dir}samples.json`, { method: "HEAD" })).ok) return dir;
+    } catch {
+      // try the next one
+    }
+  }
+  return DATA_DIRS[0];
+}
 
 // List of scenes ([{ id, title, source, layers: [{ file, kind, ...options }] }]), file relative
 // to the list; [] if there is none (data/ not filled).
@@ -40,7 +55,7 @@ async function fetchScenes(url) {
 const HINT = "drop files or a folder here, or use the + buttons";
 const FORMATS = `formats: ${[...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS, MAT_EXTENSION, DICOM_EXTENSION].join(" ")}, DICOM folders`;
 
-export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = document.body }) {
+export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = document.body, exampleLink = null }) {
   // one line in the header (cut with "..." in CSS); the full text is the tooltip
   const status = (text, ok = true, title = text) => {
     statusEl.textContent = text;
@@ -49,12 +64,19 @@ export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = 
   };
 
   const view = await createVolumeView(canvas, { layout: "hero", render3d: "planes" });
-  const scenes = fetchScenes(SCENES_URL);
+  const dataDir = await findDataDir();
+  const scenesUrl = `${dataDir}scenes.json`;
+  const scenes = fetchScenes(scenesUrl);
+  if (exampleLink) {
+    exampleLink.href = `?file=${dataDir}bg01cm_x1.nii.gz&mask=${dataDir}bg01cm_x1_vessels_mask.nii.gz`
+      + `&file=${dataDir}vessels_bg01.vtp`;
+  }
   const panel = panelEl
     ? createLayersPanel(panelEl, view, {
         onOpen: (kind, files) => loadAll(files.map(src => ({ src, kind }))),
         onScene: scene => loadScene(scene),
         scenes,
+        samplesUrl: `${dataDir}samples.json`,
       })
     : null;
   view.onContrastChange(() => panel?.refresh());  // keep the window sliders in step
@@ -143,7 +165,7 @@ export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = 
   if (sceneId) {
     const scene = (await scenes).find(s => s.id === sceneId);
     if (scene) await loadScene(scene);
-    else status(`ERROR: no scene "${sceneId}" in ${SCENES_URL}`, false);
+    else status(`ERROR: no scene "${sceneId}" in ${scenesUrl}`, false);
     return view;
   }
   const items = [

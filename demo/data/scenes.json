@@ -1,0 +1,263 @@
+[
+  {
+    "id": "03",
+    "title": "03 voxel skeleton (synthetic)",
+    "source": "mk_vtk examples/03_voxel_skeleton.py",
+    "layers": [
+      {
+        "file": "scenes/03_voxel_skeleton/tree_voxels.vtp",
+        "kind": "model",
+        "color": [
+          204,
+          204,
+          204
+        ],
+        "opacity": 0.5
+      },
+      {
+        "file": "scenes/03_voxel_skeleton/end_points.vtp",
+        "kind": "model",
+        "color": [
+          26,
+          204,
+          26
+        ]
+      },
+      {
+        "file": "scenes/03_voxel_skeleton/bifurcations.vtp",
+        "kind": "model",
+        "color": [
+          230,
+          26,
+          26
+        ]
+      }
+    ]
+  },
+  {
+    "id": "05",
+    "title": "05 vessel model normal01 (VOI, iso-surface)",
+    "source": "mk_vtk examples/05_vessel_model_normal01.py",
+    "layers": [
+      {
+        "file": "scenes/05_vessel_model_normal01/normal01_voi.nii.gz",
+        "kind": "image",
+        "colormap": "gray"
+      },
+      {
+        "file": "scenes/05_vessel_model_normal01/normal01_voi_iso30.vtp",
+        "kind": "model",
+        "color": [
+          230,
+          51,
+          51
+        ]
+      }
+    ]
+  },
+  {
+    "id": "09",
+    "title": "09 tangent vectors (synthetic helix)",
+    "source": "mk_vtk examples/09_tangent_vectors.py",
+    "layers": [
+      {
+        "file": "scenes/09_tangent_vectors/helix.vtp",
+        "kind": "model",
+        "color": [
+          255,
+          255,
+          255
+        ]
+      },
+      {
+        "file": "scenes/09_tangent_vectors/ribbon.vtp",
+        "kind": "model",
+        "color": [
+          153,
+          204,
+          255
+        ],
+        "opacity": 0.5
+      },
+      {
+        "file": "scenes/09_tangent_vectors/points.vtp",
+        "kind": "model",
+        "color": [
+          255,
+          255,
+          26
+        ]
+      },
+      {
+        "file": "scenes/09_tangent_vectors/tangents.vtp",
+        "kind": "model",
+        "color": [
+          255,
+          255,
+          26
+        ]
+      },
+      {
+        "file": "scenes/09_tangent_vectors/tx.vtp",
+        "kind": "model",
+        "color": [
+          255,
+          0,
+          0
+        ]
+      },
+      {
+        "file": "scenes/09_tangent_vectors/ty.vtp",
+        "kind": "model",
+        "color": [
+          0,
+          255,
+          0
+        ]
+      },
+      {
+        "file": "scenes/09_tangent_vectors/tz.vtp",
+        "kind": "model",
+        "color": [
+          0,
+          0,
+          255
+        ]
+      }
+    ]
+  },
+  {
+    "id": "10",
+    "title": "10 skeleton branches (bg01)",
+    "source": "mk_vtk examples/10_skeleton_branches.py",
+    "layers": [
+      {
+        "file": "bg01cm_x1.nii.gz",
+        "kind": "image",
+        "colormap": "gray"
+      },
+      {
+        "file": "scenes/10_skeleton_branches/branches.vtp",
+        "kind": "model",
+        "scalar": "branch",
+        "colormap": "hsv"
+      },
+      {
+        "file": "scenes/10_skeleton_branches/bifurcations.vtp",
+        "kind": "model",
+        "color": [
+          255,
+          0,
+          0
+        ]
+      },
+      {
+        "file": "scenes/shared/vessels_voxels_bg01.vtp",
+        "kind": "model",
+        "color": [
+          230,
+          230,
+          230
+        ],
+        "opacity": 0.25
+      }
+    ]
+  },
+  {
+    "id": "11",
+    "title": "11 vessel centrelines (bg01)",
+    "source": "mk_vtk examples/11_vessel_centerlines.py",
+    "layers": [
+      {
+        "file": "bg01cm_x1.nii.gz",
+        "kind": "image",
+        "colormap": "gray"
+      },
+      {
+        "file": "scenes/11_vessel_centerlines/branch_1_voxels.vtp",
+        "kind": "model",
+        "color": [
+          26,
+          230,
+          26
+        ],
+        "opacity": 0.3
+      },
+      {
+        "file": "scenes/11_vessel_centerlines/branch_1_centreline.vtp",
+        "kind": "model",
+        "color": [
+          255,
+          255,
+          255
+        ]
+      },
+      {
+        "file": "scenes/11_vessel_centerlines/branch_2_voxels.vtp",
+        "kind": "model",
+        "color": [
+          51,
+          102,
+          255
+        ],
+        "opacity": 0.3
+      },
+      {
+        "file": "scenes/11_vessel_centerlines/branch_2_centreline.vtp",
+        "kind": "model",
+        "color": [
+          255,
+          255,
+          255
+        ]
+      },
+      {
+        "file": "scenes/11_vessel_centerlines/tangents.vtp",
+        "kind": "model",
+        "color": [
+          255,
+          255,
+          26
+        ]
+      },
+      {
+        "file": "scenes/shared/vessels_voxels_bg01.vtp",
+        "kind": "model",
+        "color": [
+          230,
+          230,
+          230
+        ],
+        "opacity": 0.15
+      }
+    ]
+  },
+  {
+    "id": "13",
+    "title": "13 vessel path 37 -> 48 (normal01)",
+    "source": "mk_vtk examples/13_vessel_path.py",
+    "layers": [
+      {
+        "file": "scenes/shared/normal01.nii.gz",
+        "kind": "image",
+        "colormap": "gray"
+      },
+      {
+        "file": "scenes/13_vessel_path/path_br37-48.vtp",
+        "kind": "model",
+        "scalar": "values",
+        "colormap": "jet"
+      },
+      {
+        "file": "scenes/13_vessel_path/thick_tree.vtp",
+        "kind": "model",
+        "color": [
+          204,
+          204,
+          204
+        ],
+        "opacity": 0.25
+      }
+    ]
+  }
+]

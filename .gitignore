@@ -1,5 +1,5 @@
 # Local test data (filled by scripts/make_sample_data.py and scripts/make_scenes.py)
-data/
+/data/
 
 # Python bytecode (scripts/make_scenes.py imports make_sample_data)
 __pycache__/

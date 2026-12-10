@@ -66,7 +66,7 @@
 <body>
 <header>
   <b>mk-viewer3d</b>
-  <a href="?file=data/bg01cm_x1.nii.gz&amp;mask=data/bg01cm_x1_vessels_mask.nii.gz&amp;file=data/vessels_bg01.vtp">example</a>
+  <a id="example" href="?file=data/bg01cm_x1.nii.gz&amp;mask=data/bg01cm_x1_vessels_mask.nii.gz&amp;file=data/vessels_bg01.vtp">example</a>
   <a href="tags.html">tags</a>
   <span id="status">loading...</span>
 </header>
@@ -77,7 +77,8 @@ import { startApp } from "./src/app.js";
 const statusEl = document.getElementById("status");
 try {
   window.view = await startApp({  // window.view: for the browser console
-    canvas: document.getElementById("gl"), statusEl, panelEl: document.getElementById("layers") });
+    canvas: document.getElementById("gl"), statusEl, panelEl: document.getElementById("layers"),
+    exampleLink: document.getElementById("example") });
 } catch (e) {
   console.error(e);
   statusEl.textContent = `ERROR: ${e.message}`;
