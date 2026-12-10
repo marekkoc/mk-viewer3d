@@ -1,16 +1,18 @@
 # mk-viewer3d
 
-A lightweight 3D viewer that runs in the web browser: 3D images (NIfTI, `.npy`, `.raw`, `.mat`) and
-3D surface models (`.vtp`, `.stl`, legacy `.vtk`, `.ves` vessel trees, centrelines from `.mat`)
+A lightweight 3D viewer that runs in the web browser: 3D images (NIfTI, DICOM series, `.npy`, `.raw`,
+`.mat`) and 3D surface models (`.vtp`, `.stl`, legacy `.vtk`, `.ves` vessel trees, centrelines from `.mat`)
 in one view, with 2D slices and a 3D render.
 
 - No build step: static HTML and ES modules, libraries served from `lib/` (works offline).
 - A thin layer on [NiiVue](https://github.com/niivue/niivue); `.vtp` files are read with the
-  [vtk.js](https://github.com/Kitware/vtk-js) XML reader.
+  [vtk.js](https://github.com/Kitware/vtk-js) XML reader; DICOM series are converted in the browser by
+  [dcm2niix](https://github.com/rordenlab/dcm2niix) (WebAssembly).
+- A separate page, `tags.html`, shows DICOM tags (read only).
 - Visualisation only; image processing stays in Python
   (e.g. [mk_vtk](https://github.com/marekkoc/mk_vtk), which writes the `.vtp` / NIfTI files).
 
-**Status:** prototype. Planned next: `.vti`, DICOM series.
+**Status:** prototype. Planned next: `.vti`.
 
 ## Quick start
 
@@ -46,6 +48,8 @@ It writes the files to `data/scenes/` and the list to `data/scenes.json`
 
 - **Open files:** the "+ Image", "+ Mask" and "+ Model" buttons, or drag and drop files onto the page.
   A dropped NIfTI file with "mask" as a word in its name (`brain_mask.nii.gz`) is loaded as a mask.
+- **DICOM:** the "+ DICOM" button (choose a folder), or drop DICOM files or a folder; all DICOM files
+  of one drop are converted together, one image layer per series (named `<series number> <description>`).
 - **URL:** `index.html?file=data/image.nii.gz&mask=data/image_mask.nii.gz&file=data/model.vtp`;
   `?file=` chooses the kind from the file name, `?mask=` loads a mask. Images are loaded first,
   then masks, then models.
@@ -60,6 +64,14 @@ It writes the files to `data/scenes/` and the list to `data/scenes.json`
 - **3D crosshair:** the crosshair button (off by default) shows the cursor lines in the 3D view.
 - In the 3D view the three slice planes are drawn with the image and its masks on them.
 
+## DICOM tags page
+
+`tags.html` (link "tags" in the viewer header): drop DICOM files or a folder, or use "Files" / "Folder".
+Files are grouped by series (SeriesInstanceUID) and sorted by InstanceNumber; a click on a file shows
+its tags (tag, name, VR, value; sequences indented). The filter box matches tag, name or value;
+"differ in series" keeps only the tags whose value is not the same in every file of the series, with
+the number of distinct values. Pixel data is not read. Nothing is sent anywhere: files are read in the browser.
+
 ## File formats
 
 | Format | Loaded as | Notes |
@@ -70,9 +82,10 @@ It writes the files to `data/scenes/` and the list to `data/scenes.json`
 | `.vtp` | model | VTK XML PolyData; point scalars can colour the model |
 | `.stl`, `.vtk` | model | `.vtk`: legacy PolyData (from VTK 9 write it with `WriteArrayMetaDataOff()`) |
 | `.ves` | model | vessel tree as text: optional first line `R G B` (0-1 or 0-255), then one segment per line `xp yp zp xk yk zk r` in metres; drawn as cylinders in mm with point scalar `radius_mm` |
+| DICOM | image, mask | files with `.dcm` or without an extension (recognised by `DICM` at byte 128); local files and folders only, not `?file=` URLs; converted to NIfTI by dcm2niix |
 | `.mat` | image, mask or model | MATLAB 5 (not 7.3 / HDF5); one variable, chosen in a dialog if there are several; a 3D array is an image, an N x 3..32 array is a centreline (columns 4-6, or 1-3 if fewer than 6 columns) drawn as a thin tube with balls; the buttons force the kind |
 
-`.npy`, `.raw` and `.mat` images are converted to NIfTI in memory before NiiVue reads them.
+`.npy`, `.raw`, `.mat` and DICOM images are converted to NIfTI in memory before NiiVue reads them.
 
 ## API
 
@@ -98,14 +111,26 @@ view.setCrosshair3d(true);  view.crosshair3d(); // 3D crosshair on / off
 view.niivue;                                    // the NiiVue instance, for everything else
 ```
 
-All formats, with the kind chosen from the file name: `loadFile(view, src)` in `src/io/formats.js`.
-The page needs an import map for NiiVue (see `index.html`).
+All formats, with the kind chosen from the file name: `loadFile(view, src)` in `src/io/formats.js`;
+DICOM: `splitDicom(files)` picks the DICOM files, `loadDicom(view, files)` loads one image per series.
+The page needs an import map for NiiVue and dcm2niix (see `index.html`).
+
+```js
+import { dicomToVolumes } from "./src/io/dicom-loader.js";
+import { readTags, diffSeries } from "./src/io/dicom-tags.js";
+
+const vols = await dicomToVolumes(files);   // [{ name, file }]: one NIfTI File per series
+const rows = await readTags(file);          // [{ tag: "(0010,0010)", name, vr, value, depth }]
+const diff = await diffSeries(files);       // [{ tag, name, vr, values }]: tags that differ
+```
 
 ## Layout
 
 ```
 index.html                  viewer page
+tags.html                   DICOM tags page
 src/app.js                  page glue: open buttons, drag-and-drop, ?file= / ?mask= / ?scene=
+src/tags-app.js             page glue of tags.html: file list by series, tag table, filter
 src/views/volume-view.js    NiiVue wrapper: slices + 3D, images, masks, models, layers
 src/io/formats.js           file name -> loader; .npy / .raw / .mat conversion
 src/io/vtk-reader.js        .vtp reader (vtk.js) -> points, triangles, point scalars
@@ -113,6 +138,8 @@ src/io/raw-reader.js        .npy and .raw -> NIfTI in memory
 src/io/ves-reader.js        .ves vessel tree -> cylinders
 src/io/mat-reader.js        MATLAB 5 .mat reader
 src/io/tube-mesh.js         cylinder and sphere meshes
+src/io/dicom-loader.js      DICOM series -> NIfTI (dcm2niix), DICOM file check, dropped folders
+src/io/dicom-tags.js        DICOM tags (dcmjs), tags that differ in a series
 src/ui/layers-panel.js      open buttons, Scenes, Samples, layers, 3D crosshair button
 src/ui/raw-dialog.js        .raw parameters dialog
 src/ui/mat-dialog.js        .mat variable dialog
@@ -125,8 +152,8 @@ scripts/serve.sh            local web server on port 7600
 
 ## Third-party libraries
 
-NiiVue, @niivue/dicom-loader, @niivue/dcm2niix (BSD-2-Clause) and the vtk.js XML PolyData reader
-(BSD-3-Clause). Versions, sources and checksums: [`lib/VERSIONS.md`](lib/VERSIONS.md).
+NiiVue, @niivue/dicom-loader, @niivue/dcm2niix (BSD-2-Clause), the vtk.js XML PolyData reader
+(BSD-3-Clause) and dcmjs (MIT). Versions, sources and checksums: [`lib/VERSIONS.md`](lib/VERSIONS.md).
 
 ## License
 
