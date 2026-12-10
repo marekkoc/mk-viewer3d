@@ -1,7 +1,7 @@
 # mk-viewer3d
 
-A lightweight 3D viewer that runs in the web browser: 3D images (NIfTI, DICOM series, `.npy`, `.raw`,
-`.mat`) and 3D surface models (`.vtp`, `.stl`, legacy `.vtk`, `.ves` vessel trees, centrelines from `.mat`)
+A lightweight 3D viewer that runs in the web browser: 3D images (NIfTI, DICOM series, `.vti`, `.npy`,
+`.raw`, `.mat`) and 3D surface models (`.vtp`, `.stl`, legacy `.vtk`, `.ves` vessel trees, centrelines from `.mat`)
 in one view, with 2D slices and a 3D render.
 
 - No build step: static HTML and ES modules, libraries served from `lib/` (works offline).
@@ -12,7 +12,7 @@ in one view, with 2D slices and a 3D render.
 - Visualisation only; image processing stays in Python
   (e.g. [mk_vtk](https://github.com/marekkoc/mk_vtk), which writes the `.vtp` / NIfTI files).
 
-**Status:** prototype. Planned next: `.vti`.
+**Status:** prototype; the planned first version (v1) is complete.
 
 ## Quick start
 
@@ -79,13 +79,14 @@ the number of distinct values. Pixel data is not read. Nothing is sent anywhere:
 | `.nii`, `.nii.gz` | image, mask | NIfTI-1 / NIfTI-2 |
 | `.npy` | image, mask | NumPy array of shape `(x, y, z)` or `(x, y)`, as in nibabel; C and Fortran order; voxel size 1 mm |
 | `.raw` | image, mask | headerless; a dialog asks for size X Y Z, data type, byte order, voxel size and header bytes; x changes fastest |
+| `.vti` | image, mask | VTK XML ImageData (e.g. `mk_vtk.image.write_vti`): ascii, base64 or raw appended data, no compression or zlib, header UInt32 / UInt64; the active point scalars (else the first point array), one component; position from `Origin`, `Spacing`, `Direction` and `Extent`; LZ4 / LZMA, big-endian and RGB / vector data are not supported |
 | `.vtp` | model | VTK XML PolyData; point scalars can colour the model |
 | `.stl`, `.vtk` | model | `.vtk`: legacy PolyData (from VTK 9 write it with `WriteArrayMetaDataOff()`) |
 | `.ves` | model | vessel tree as text: optional first line `R G B` (0-1 or 0-255), then one segment per line `xp yp zp xk yk zk r` in metres; drawn as cylinders in mm with point scalar `radius_mm` |
 | DICOM | image, mask | files with `.dcm` or without an extension (recognised by `DICM` at byte 128); local files and folders only, not `?file=` URLs; converted to NIfTI by dcm2niix |
 | `.mat` | image, mask or model | MATLAB 5 (not 7.3 / HDF5); one variable, chosen in a dialog if there are several; a 3D array is an image, an N x 3..32 array is a centreline (columns 4-6, or 1-3 if fewer than 6 columns) drawn as a thin tube with balls; the buttons force the kind |
 
-`.npy`, `.raw`, `.mat` and DICOM images are converted to NIfTI in memory before NiiVue reads them.
+`.npy`, `.raw`, `.vti`, `.mat` and DICOM images are converted to NIfTI in memory before NiiVue reads them.
 
 ## API
 
@@ -135,6 +136,7 @@ src/views/volume-view.js    NiiVue wrapper: slices + 3D, images, masks, models, 
 src/io/formats.js           file name -> loader; .npy / .raw / .mat conversion
 src/io/vtk-reader.js        .vtp reader (vtk.js) -> points, triangles, point scalars
 src/io/raw-reader.js        .npy and .raw -> NIfTI in memory
+src/io/vti-reader.js        .vti (VTK XML ImageData) -> NIfTI in memory
 src/io/ves-reader.js        .ves vessel tree -> cylinders
 src/io/mat-reader.js        MATLAB 5 .mat reader
 src/io/tube-mesh.js         cylinder and sphere meshes
