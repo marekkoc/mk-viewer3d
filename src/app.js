@@ -6,12 +6,16 @@
 //
 // ?mask= forces a NIfTI file to be a mask; dropped files are masks when "mask" is a word in the name.
 // Images are loaded first, then masks, then models, so the scene does not depend on the file order.
+// DICOM: dropped files or folders (and + DICOM) - all DICOM files go to dcm2niix together, one image
+// per series.
 //
 // Created: 2026.12.09
 // Updated: 2026.12.10
 
 import { createVolumeView } from "./views/volume-view.js";
-import { kindOf, loadFile, fileName, IMAGE_EXTENSIONS, MODEL_EXTENSIONS, MAT_EXTENSION } from "./io/formats.js";
+import { kindOf, loadFile, loadDicom, splitDicom, fileName,
+         IMAGE_EXTENSIONS, MODEL_EXTENSIONS, MAT_EXTENSION, DICOM_EXTENSION } from "./io/formats.js";
+import { droppedFiles } from "./io/dicom-loader.js";
 import { createLayersPanel } from "./ui/layers-panel.js";
 import { askRawParams } from "./ui/raw-dialog.js";
 import { askMatVariable } from "./ui/mat-dialog.js";
@@ -33,7 +37,7 @@ async function fetchScenes(url) {
   }
 }
 
-const HINT = `use + Image / + Mask / + Model, or drop files here (${[...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS, MAT_EXTENSION].join(" ")})`;
+const HINT = `use + Image / + Mask / + Model / + DICOM, or drop files or a DICOM folder here (${[...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS, MAT_EXTENSION, DICOM_EXTENSION].join(" ")})`;
 
 export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = document.body }) {
   const status = (text, ok = true) => {
@@ -52,17 +56,26 @@ export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = 
     : null;
   view.onContrastChange(() => panel?.refresh());  // keep the window sliders in step
 
-  // items: [{ src, kind, opts }] - src: URL or File; kind: "image" | "mask" | "model" | null (unsupported);
-  // opts (optional): layer options, e.g. { color, opacity, colormap, scalar }
+  // items: [{ src, kind, opts }] - src: URL or File; kind: "image" | "mask" | "model" | "dicom" |
+  // null (unsupported); opts (optional): layer options, e.g. { color, opacity, colormap, scalar }.
+  // DICOM Files are found by splitDicom and converted together (a mask if the first one is forced "mask").
   async function loadAll(items) {
+    const { dicom } = await splitDicom(items.map(it => it.src));
+    const inDicom = new Set(dicom);
+    const rest = items.filter(it => !inDicom.has(it.src));
+    if (dicom.length) {
+      const first = items.find(it => inDicom.has(it.src));
+      rest.push({ dicom, kind: first.kind === "mask" ? "mask" : "image", opts: first.opts });
+    }
     const order = { image: 0, mask: 1, model: 2 };
-    const sorted = [...items].sort((a, b) => (order[a.kind] ?? 3) - (order[b.kind] ?? 3));
+    const sorted = rest.sort((a, b) => (order[a.kind] ?? 3) - (order[b.kind] ?? 3));
     const errors = [];
     const t0 = performance.now();
-    for (const { src, kind, opts } of sorted) {
-      status(`loading ${fileName(src)}...`);
+    for (const { src, dicom, kind, opts } of sorted) {
+      status(dicom ? `converting DICOM (${dicom.length} files)...` : `loading ${fileName(src)}...`);
       try {
-        await loadFile(view, src, { ...opts, ...(kind && { kind }), askRaw: askRawParams, askMat: askMatVariable });
+        if (dicom) await loadDicom(view, dicom, { ...opts, kind });
+        else await loadFile(view, src, { ...opts, ...(kind && { kind }), askRaw: askRawParams, askMat: askMatVariable });
       } catch (e) {
         console.error(e);
         errors.push(e.message);
@@ -85,9 +98,10 @@ export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = 
 
   // drag-and-drop (NiiVue's own handler is off, so every file goes through our layers)
   dropTarget.addEventListener("dragover", e => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
-  dropTarget.addEventListener("drop", e => {
+  // (dropped folders are walked: a DICOM series is usually a folder)
+  dropTarget.addEventListener("drop", async e => {
     e.preventDefault();
-    const files = [...e.dataTransfer.files];
+    const files = await droppedFiles(e.dataTransfer);
     if (files.length) loadAll(files.map(src => ({ src, kind: kindOf(src) })));
   });
 

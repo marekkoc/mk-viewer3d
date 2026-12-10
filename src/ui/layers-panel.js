@@ -5,7 +5,7 @@
 // a system dialog that can fall off screen when the panel sits at the window edge.
 //
 //   const panel = createLayersPanel(document.getElementById("layers"), view,
-//                                   { onOpen: (kind, files) => ... });  // + Image / + Mask / + Model
+//                                   { onOpen: (kind, files) => ... });  // + Image / + Mask / + Model / + DICOM
 //   panel.refresh();   // after layers were added or removed
 //
 // With onOpen, a "Samples" list from data/samples.json (option samplesUrl; written by
@@ -34,22 +34,27 @@ function el(tag, props = {}, ...children) {
 }
 
 // "+ Image", "+ Mask", "+ Model": open a file dialog, the chosen files are loaded as that kind.
+// "+ DICOM": choose a folder; all its files (subfolders too) go to onOpen("dicom", files).
 const OPEN_BUTTONS = [
   ["+ Image", "image", ".nii,.gz,.npy,.raw,.mat"],
   ["+ Mask", "mask", ".nii,.gz,.npy,.raw,.mat"],
   ["+ Model", "model", ".vtp,.stl,.vtk,.ves,.mat"],
+  ["+ DICOM", "dicom", null],
 ];
 
 function openButtons(onOpen) {
   const box = el("div", { className: "open-buttons" });
   for (const [label, kind, accept] of OPEN_BUTTONS) {
-    const input = el("input", { type: "file", multiple: true, accept, hidden: true });
+    const input = accept
+      ? el("input", { type: "file", multiple: true, accept, hidden: true })
+      : el("input", { type: "file", webkitdirectory: true, hidden: true });  // a folder
     input.onchange = () => {
       const files = [...input.files];
       input.value = "";  // choosing the same file again fires change again
       if (files.length) onOpen(kind, files);
     };
-    const button = el("button", { type: "button", textContent: label, title: `open ${kind} file(s)` });
+    const title = accept ? `open ${kind} file(s)` : "open a DICOM folder (one or more series)";
+    const button = el("button", { type: "button", textContent: label, title });
     button.onclick = () => input.click();
     box.append(button, input);
   }

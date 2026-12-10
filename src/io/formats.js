@@ -12,17 +12,22 @@
 // by shape: 3D array -> image; N x 3..32 array -> model, a centreline through columns 4-6
 // (1-3 if fewer than 6 columns), drawn as a thin tube with balls; other 2D -> image (one slice).
 // The + Image / + Mask / + Model buttons force the kind.
+// DICOM: all files of one drop / choice go to dcm2niix together (src/io/dicom-loader.js),
+//   await loadDicom(view, files)   -> [layer id] (one image per series)
+// splitDicom(srcs) picks them out: .dcm, or files without a known extension that start like DICOM.
 //
 // Created: 2026.12.09
-// Updated: 2026.12.09
+// Updated: 2026.12.10
 
 import { npyToNifti, rawToNifti, arrayToNifti } from "./raw-reader.js";
+import { isDicom, dicomToVolumes } from "./dicom-loader.js";
 import { readMat } from "./mat-reader.js";
 import { tubeMesh } from "./tube-mesh.js";
 
 export const IMAGE_EXTENSIONS = [".nii", ".nii.gz", ".npy", ".raw"];
 export const MODEL_EXTENSIONS = [".vtp", ".stl", ".vtk", ".ves"];  // .vtk: legacy PolyData; .ves: vessel tree
 export const MAT_EXTENSION = ".mat";  // image or model, by the array shape
+export const DICOM_EXTENSION = ".dcm";  // DICOM files without an extension are found by their content
 
 // Default model colours and mask colour maps, used in turn when no colour is given.
 const MODEL_COLORS = [[255, 200, 60], [80, 200, 255], [230, 80, 80], [120, 220, 120], [200, 130, 255]];
@@ -50,7 +55,24 @@ export function kindOf(src) {
   const ext = extension(name);
   if (IMAGE_EXTENSIONS.includes(ext)) return MASK_NAME.test(name.slice(0, -ext.length)) ? "mask" : "image";
   if (MODEL_EXTENSIONS.includes(ext)) return "model";
+  if (ext === DICOM_EXTENSION) return "dicom";
   return null;
+}
+
+// srcs (URL strings or Files) -> { dicom: File[], other: srcs }; only Files are checked
+// (a DICOM series is loaded from local files, not from URLs)
+export async function splitDicom(srcs) {
+  const known = [...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS, MAT_EXTENSION];
+  const flags = await Promise.all(srcs.map(src =>
+    typeof src !== "string" && !known.includes(extension(src.name)) ? isDicom(src) : false));
+  return { dicom: srcs.filter((_, i) => flags[i]), other: srcs.filter((_, i) => !flags[i]) };
+}
+
+// DICOM files (one or more series) -> one image layer per series; kind "mask" loads them as masks
+export async function loadDicom(view, files, { kind = "image", ...opts } = {}) {
+  const ids = [];
+  for (const { name, file } of await dicomToVolumes(files)) ids.push(await loadFile(view, file, { ...opts, kind, name }));
+  return ids;
 }
 
 async function readBuffer(src) {
@@ -137,6 +159,7 @@ export async function loadFile(view, src, { kind, askRaw, askMat, ...opts } = {}
     if (ext === ".ves") return view.loadModel(src, { ...opts, fallbackColor: palette });
     return view.loadModel(src, { ...opts, color: opts.color ?? palette });
   }
-  const all = [...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS, MAT_EXTENSION].join(", ");
+  if (ext === DICOM_EXTENSION) throw new Error(`${name}: DICOM files are loaded with loadDicom (all files of a series together)`);
+  const all = [...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS, MAT_EXTENSION, DICOM_EXTENSION].join(", ");
   throw new Error(`${name}: unsupported format (supported: ${all})`);
 }
