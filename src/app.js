@@ -6,8 +6,8 @@
 //
 // ?mask= forces a NIfTI file to be a mask; dropped files are masks when "mask" is a word in the name.
 // Images are loaded first, then masks, then models, so the scene does not depend on the file order.
-// DICOM: dropped files or folders (and + DICOM) - all DICOM files go to dcm2niix together, one image
-// per series.
+// DICOM: dropped files or folders (and + DICOM, and a series in Samples) - all DICOM files go to
+// dcm2niix together, one image per series.
 //
 // Created: 2026.12.09
 // Updated: 2026.12.10
@@ -65,6 +65,19 @@ export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = 
   // Local files that are neither a supported format nor DICOM (e.g. README.md in a dropped folder)
   // are skipped without an error; a URL in an unsupported format stays an error.
   async function loadAll(items) {
+    // DICOM URLs (a series from Samples) are fetched first: dcm2niix reads local Files
+    const dicomUrls = items.filter(it => it.kind === "dicom" && typeof it.src === "string");
+    if (dicomUrls.length) {
+      status(`fetching DICOM (${dicomUrls.length} files)...`);
+      try {
+        const files = await Promise.all(dicomUrls.map(it => fetchFile(it.src)));
+        items = items.map(it => (dicomUrls.includes(it) ? { ...it, src: files[dicomUrls.indexOf(it)] } : it));
+      } catch (e) {
+        console.error(e);
+        status(`ERROR: ${e.message}`, false);
+        return;
+      }
+    }
     const { dicom } = await splitDicom(items.map(it => it.src));
     const inDicom = new Set(dicom);
     const isSkipped = it => !inDicom.has(it.src) && typeof it.src !== "string" && (!it.kind || it.kind === "dicom");
@@ -98,6 +111,12 @@ export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = 
       + (unsupported.length ? `\nskipped, unsupported format: ${unsupported.join(", ")}` : "");
     if (errors.length) status(`ERROR: ${errors.join("; ")}${skippedText}`, false, `ERROR: ${errors.join("\n")}${skippedTitle}`);
     else status(`${names} (${ms} ms)${skippedText}`, true, `${names} (${ms} ms)${skippedTitle}`);
+  }
+
+  async function fetchFile(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+    return new File([await res.blob()], fileName(url));
   }
 
   // A scene replaces all layers; the URL becomes ?scene=<id>, so it can be reloaded or shared.

@@ -61,8 +61,8 @@ function openButtons(onOpen) {
   return box;
 }
 
-// "Samples": test files listed in samplesUrl ([{ file, kind, title }], file relative to that URL);
-// a click loads the file as its kind. No list (e.g. data/ not filled) -> no section.
+// "Samples": test files listed in samplesUrl ([{ file, kind, title }], file relative to that URL;
+// a DICOM series: { files: [...], kind: "dicom", title }); a click loads the file(s) as their kind. No list (e.g. data/ not filled) -> no section.
 async function samplesSection(samplesUrl, onOpen) {
   let samples;
   try {
@@ -74,11 +74,14 @@ async function samplesSection(samplesUrl, onOpen) {
   }
   const base = new URL(samplesUrl, location.href);
   const box = el("details", { className: "samples" }, el("summary", { textContent: `Samples (${samples.length})` }));
-  for (const { file, kind, title } of samples) {
-    const url = new URL(file, base).href;
-    const b = el("button", { type: "button", className: "sample", title: `${kind}: ${file}` },
-      el("span", { textContent: title ?? file }), el("span", { className: "sample-kind", textContent: kind }));
-    b.onclick = () => onOpen(kind, [url]);
+  for (const { file, files, kind, title } of samples) {
+    // files: several files loaded together (a DICOM series); file: one file
+    const list = files ?? [file];
+    const urls = list.map(f => new URL(f, base).href);
+    const where = files ? `${files.length} files in ${files[0].split("/").slice(0, -1).join("/")}/` : file;
+    const b = el("button", { type: "button", className: "sample", title: `${kind}: ${where}` },
+      el("span", { textContent: title ?? where }), el("span", { className: "sample-kind", textContent: kind }));
+    b.onclick = () => onOpen(kind, urls);
     box.append(b);
   }
   return box;

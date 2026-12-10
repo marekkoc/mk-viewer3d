@@ -7,8 +7,11 @@ Outputs (data/ is not in git):
 - tree_normal01.vtp: tubes of the normal01 vessel tree, point scalar radius_mm
 - t2_tse_tra_2mm.nii.gz: MR (T2 TSE) of a 3D-printed phantom (copy of t2_tse/t2_tse_tra_2mm.nii.gz)
 - voxels3.vtk: surface of three voxels, legacy VTK PolyData (copy of voxels3/voxels3-bin.vtk)
+- dicom/phantom_t1_tse_tra_2mm/: DICOM series (T1 TSE) of the phantom, 51 files, de-identified
+  (copy of dicom/phantom_t1_tse_tra_2mm/)
 - samples.json: list of the files above for the "Samples" section of the viewer
-  ([{"file", "kind", "title"}], kind: image | mask | model)
+  ([{"file", "kind", "title"}], kind: image | mask | model; a DICOM series:
+  {"files": [...], "kind": "dicom", "title"}, all files of the series, as a web server lists no folders)
 
 Run in the mk_vtk Python environment (nibabel, numpy, vtk):
     /path/to/mk_vtk/.venv/bin/python scripts/make_sample_data.py \
@@ -16,7 +19,7 @@ Run in the mk_vtk Python environment (nibabel, numpy, vtk):
 The source folder can also be given as MK_VTK_DATA.
 
 Created: 2026.12.09
-Updated: 2026.12.09
+Updated: 2026.12.10
 """
 import argparse
 import gzip
@@ -40,6 +43,11 @@ SAMPLES = [
     ("tree_normal01.vtp", "model", "normal01 vessel tree (radius_mm)"),
     ("t2_tse_tra_2mm.nii.gz", "image", "phantom MR, T2 TSE transversal"),
     ("voxels3.vtk", "model", "three voxels (legacy .vtk)"),
+]
+
+# DICOM series copied to data/dicom/<name>/ and listed in samples.json: (folder in --src, title)
+DICOM_SAMPLES = [
+    ("dicom/phantom_t1_tse_tra_2mm", "phantom MR, DICOM series T1 TSE"),
 ]
 
 
@@ -160,8 +168,18 @@ def main():
     missing = [s["file"] for s in samples if not (out / s["file"]).exists()]
     if missing:
         raise RuntimeError(f"samples.json lists missing files: {missing}")
+
+    for folder, title in DICOM_SAMPLES:
+        dest = out / "dicom" / Path(folder).name
+        if dest.exists():
+            shutil.rmtree(dest)
+        shutil.copytree(src / folder, dest)
+        files = sorted(f.relative_to(out).as_posix() for f in dest.rglob("*") if f.is_file())
+        samples.append({"files": files, "kind": "dicom", "title": f"{title} ({len(files)} files)"})
+        print(f"{dest.relative_to(out)}/: {len(files)} files")
+
     (out / "samples.json").write_text(json.dumps(samples, indent=2) + "\n")
-    print(f"samples.json: {len(samples)} files")
+    print(f"samples.json: {len(samples)} samples")
 
 
 if __name__ == "__main__":
