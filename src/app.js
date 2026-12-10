@@ -42,9 +42,9 @@ const FORMATS = `formats: ${[...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS, MAT_EXTEN
 
 export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = document.body }) {
   // one line in the header (cut with "..." in CSS); the full text is the tooltip
-  const status = (text, ok = true) => {
+  const status = (text, ok = true, title = text) => {
     statusEl.textContent = text;
-    statusEl.title = text === HINT ? FORMATS : text;
+    statusEl.title = text === HINT ? FORMATS : title;
     statusEl.style.color = ok ? "" : "#f88";
   };
 
@@ -62,10 +62,16 @@ export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = 
   // items: [{ src, kind, opts }] - src: URL or File; kind: "image" | "mask" | "model" | "dicom" |
   // null (unsupported); opts (optional): layer options, e.g. { color, opacity, colormap, scalar }.
   // DICOM Files are found by splitDicom and converted together (a mask if the first one is forced "mask").
+  // Local files that are neither a supported format nor DICOM (e.g. README.md in a dropped folder)
+  // are skipped without an error; a URL in an unsupported format stays an error.
   async function loadAll(items) {
     const { dicom } = await splitDicom(items.map(it => it.src));
     const inDicom = new Set(dicom);
-    const rest = items.filter(it => !inDicom.has(it.src));
+    const isSkipped = it => !inDicom.has(it.src) && typeof it.src !== "string" && (!it.kind || it.kind === "dicom");
+    const skipped = items.filter(isSkipped);
+    const notDicom = skipped.filter(it => it.kind === "dicom").map(it => fileName(it.src));
+    const unsupported = skipped.filter(it => it.kind !== "dicom").map(it => fileName(it.src));
+    const rest = items.filter(it => !inDicom.has(it.src) && !isSkipped(it));
     if (dicom.length) {
       const first = items.find(it => inDicom.has(it.src));
       rest.push({ dicom, kind: first.kind === "mask" ? "mask" : "image", opts: first.opts });
@@ -87,8 +93,11 @@ export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = 
     panel?.refresh();
     const names = view.layers().map(l => l.name).join(", ") || "nothing";
     const ms = Math.round(performance.now() - t0);
-    if (errors.length) status(`ERROR: ${errors.join("; ")}`, false);
-    else status(`${names} (${ms} ms)`);
+    const skippedText = skipped.length ? `, ${skipped.length} skipped` : "";
+    const skippedTitle = (notDicom.length ? `\nskipped, not DICOM: ${notDicom.join(", ")}` : "")
+      + (unsupported.length ? `\nskipped, unsupported format: ${unsupported.join(", ")}` : "");
+    if (errors.length) status(`ERROR: ${errors.join("; ")}${skippedText}`, false, `ERROR: ${errors.join("\n")}${skippedTitle}`);
+    else status(`${names} (${ms} ms)${skippedText}`, true, `${names} (${ms} ms)${skippedTitle}`);
   }
 
   // A scene replaces all layers; the URL becomes ?scene=<id>, so it can be reloaded or shared.
