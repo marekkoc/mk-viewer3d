@@ -96,14 +96,16 @@ export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = 
     await loadAll(scene.layers.map(({ file, kind, ...opts }) => ({ src: file, kind, opts })));
   }
 
-  // drag-and-drop (NiiVue's own handler is off, so every file goes through our layers)
-  dropTarget.addEventListener("dragover", e => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
-  // (dropped folders are walked: a DICOM series is usually a folder)
+  // drag-and-drop (NiiVue's own handler is off, so every file goes through our layers).
+  // Capture phase: NiiVue's canvas drop listener calls stopPropagation() even when its
+  // drag-and-drop is off, so a bubbling listener never sees a drop on the 3D view.
+  // Dropped folders are walked: a DICOM series is usually a folder.
+  dropTarget.addEventListener("dragover", e => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }, { capture: true });
   dropTarget.addEventListener("drop", async e => {
     e.preventDefault();
     const files = await droppedFiles(e.dataTransfer);
     if (files.length) loadAll(files.map(src => ({ src, kind: kindOf(src) })));
-  });
+  }, { capture: true });
 
   const params = new URLSearchParams(location.search);
   const sceneId = params.get("scene");
