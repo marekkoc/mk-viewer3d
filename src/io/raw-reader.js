@@ -4,6 +4,7 @@
 //   const nii = rawToNifti(buffer, { dims: [256, 256, 256], dtype: "uint8",
 //                                    littleEndian: true, spacing: [1, 1, 1], offset: 0 });
 //   const nii = arrayToNifti(float32Array, [nx, ny, nz]);   // e.g. a .mat variable
+//   const nii = arrayToNifti(data, dims, spacing, affine);  // affine: 3 rows [a, b, c, t] (sform), e.g. .vti
 //
 // Axis order as in nibabel and mk_vtk (mk_vtk.io_numpy.load):
 // - .npy: array shape (x, y, z) or (x, y); fortran_order is respected, C-order arrays are reordered;
@@ -11,7 +12,7 @@
 // Voxel size of .npy is 1 mm; the NIfTI output is little-endian with an sform of the voxel size.
 //
 // Created: 2026.12.09
-// Updated: 2026.12.09
+// Updated: 2026.12.10
 
 // name -> [NIfTI datatype code, typed array]
 export const DTYPES = {
@@ -46,8 +47,10 @@ function typedArray(buffer, start, n, dtype, littleEndian) {
   return new Arr(bytes.buffer);
 }
 
-// NIfTI-1 single file: 348-byte header + 4 bytes (no extensions) + data
-function makeNifti(data, dtype, [nx, ny, nz], [sx, sy, sz]) {
+// NIfTI-1 single file: 348-byte header + 4 bytes (no extensions) + data.
+// affine (optional): sform rows [[a, b, c, tx], [d, e, f, ty], [g, h, i, tz]] voxel (i, j, k) -> mm;
+// default: the voxel size on the diagonal, origin 0.
+function makeNifti(data, dtype, [nx, ny, nz], [sx, sy, sz], affine = null) {
   if (!HOST_LITTLE) throw new Error("big-endian hosts are not supported");
   const out = new ArrayBuffer(352 + data.byteLength);
   const v = new DataView(out);
@@ -60,7 +63,7 @@ function makeNifti(data, dtype, [nx, ny, nz], [sx, sy, sz]) {
   v.setFloat32(112, 1, true);                                 // scl_slope
   v.setUint8(123, 2);                                         // xyzt_units: mm
   v.setInt16(254, 1, true);                                   // sform_code: scanner
-  [[sx, 0, 0, 0], [0, sy, 0, 0], [0, 0, sz, 0]].forEach((row, r) =>
+  (affine ?? [[sx, 0, 0, 0], [0, sy, 0, 0], [0, 0, sz, 0]]).forEach((row, r) =>
     row.forEach((x, i) => v.setFloat32(280 + 16 * r + 4 * i, x, true)));          // srow_x, y, z
   [0x6e, 0x2b, 0x31, 0].forEach((c, i) => v.setUint8(344 + i, c));                 // magic "n+1"
   new Uint8Array(out, 352).set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
@@ -68,11 +71,11 @@ function makeNifti(data, dtype, [nx, ny, nz], [sx, sy, sz]) {
 }
 
 // typed array (x changes fastest) -> .nii; Float64Array is stored as float32
-export function arrayToNifti(data, dims, spacing = [1, 1, 1]) {
+export function arrayToNifti(data, dims, spacing = [1, 1, 1], affine = null) {
   if (data instanceof Float64Array) data = Float32Array.from(data);
   const dtype = Object.keys(DTYPES).find(k => data instanceof DTYPES[k][1]);
   if (!dtype) throw new Error(`unsupported array type: ${data.constructor.name}`);
-  return makeNifti(data, dtype, dims, spacing);
+  return makeNifti(data, dtype, dims, spacing, affine);
 }
 
 export function rawToNifti(buffer, { dims, dtype, littleEndian = true, spacing = [1, 1, 1], offset = 0 }) {

@@ -7,7 +7,8 @@
 //   await loadFile(view, "a.raw", { askRaw })       -> askRaw(name, size) gives the .raw parameters
 //                                                      (src/ui/raw-dialog.js); null = cancelled, no layer
 //
-// .npy and .raw images are converted to NIfTI in memory (src/io/raw-reader.js).
+// .npy and .raw images are converted to NIfTI in memory (src/io/raw-reader.js), .vti too
+// (src/io/vti-reader.js).
 // .mat (MATLAB 5): one variable (askMat(name, vars) chooses if there are several, src/ui/mat-dialog.js);
 // by shape: 3D array -> image; N x 3..32 array -> model, a centreline through columns 4-6
 // (1-3 if fewer than 6 columns), drawn as a thin tube with balls; other 2D -> image (one slice).
@@ -20,11 +21,13 @@
 // Updated: 2026.12.10
 
 import { npyToNifti, rawToNifti, arrayToNifti } from "./raw-reader.js";
+import { vtiToNifti } from "./vti-reader.js";
 import { isDicom, dicomToVolumes } from "./dicom-loader.js";
 import { readMat } from "./mat-reader.js";
 import { tubeMesh } from "./tube-mesh.js";
 
-export const IMAGE_EXTENSIONS = [".nii", ".nii.gz", ".npy", ".raw"];
+export const IMAGE_EXTENSIONS = [".nii", ".nii.gz", ".npy", ".raw", ".vti"];
+const CONVERTED = [".npy", ".raw", ".vti"];  // converted to NIfTI in memory
 export const MODEL_EXTENSIONS = [".vtp", ".stl", ".vtk", ".ves"];  // .vtk: legacy PolyData; .ves: vessel tree
 export const MAT_EXTENSION = ".mat";  // image or model, by the array shape
 export const DICOM_EXTENSION = ".dcm";  // DICOM files without an extension are found by their content
@@ -82,12 +85,14 @@ async function readBuffer(src) {
   return res.arrayBuffer();
 }
 
-// .npy / .raw -> File "<name>.nii"; .raw needs parameters from askRaw (null: cancelled)
+// .npy / .raw / .vti -> File "<name>.nii"; .raw needs parameters from askRaw (null: cancelled)
 async function toNiftiFile(src, name, ext, askRaw) {
   const buffer = await readBuffer(src);
   let nii;
   if (ext === ".npy") {
     nii = npyToNifti(buffer);
+  } else if (ext === ".vti") {
+    nii = (await vtiToNifti(buffer, name)).nii;
   } else {
     if (!askRaw) throw new Error(`${name}: .raw needs its size and data type (no dialog given)`);
     const params = await askRaw(name, buffer.byteLength);
@@ -143,7 +148,7 @@ export async function loadFile(view, src, { kind, askRaw, askMat, ...opts } = {}
   kind ??= kindOf(src);
   if (kind === "image" || kind === "mask") {
     if (!IMAGE_EXTENSIONS.includes(ext)) throw new Error(`${name}: ${kind === "image" ? "an image" : "a mask"} must be ${IMAGE_EXTENSIONS.join(", ")}`);
-    if (ext === ".npy" || ext === ".raw") {
+    if (CONVERTED.includes(ext)) {
       src = await toNiftiFile(src, name, ext, askRaw);
       if (!src) return null;
       opts = { name, ...opts };

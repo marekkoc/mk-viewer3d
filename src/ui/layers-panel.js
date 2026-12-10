@@ -36,8 +36,8 @@ function el(tag, props = {}, ...children) {
 // "+ Image", "+ Mask", "+ Model": open a file dialog, the chosen files are loaded as that kind.
 // "+ DICOM": choose a folder; all its files (subfolders too) go to onOpen("dicom", files).
 const OPEN_BUTTONS = [
-  ["+ Image", "image", ".nii,.gz,.npy,.raw,.mat"],
-  ["+ Mask", "mask", ".nii,.gz,.npy,.raw,.mat"],
+  ["+ Image", "image", ".nii,.gz,.npy,.raw,.vti,.mat"],
+  ["+ Mask", "mask", ".nii,.gz,.npy,.raw,.vti,.mat"],
   ["+ Model", "model", ".vtp,.stl,.vtk,.ves,.mat"],
   ["+ DICOM", "dicom", null],
 ];
