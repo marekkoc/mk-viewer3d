@@ -9,7 +9,8 @@
   body { display: flex; flex-direction: column; }
   header { display: flex; gap: 12px; align-items: center; padding: 6px 10px; background: #1b1b1b; }
   header a { color: #9cf; }
-  #status { margin-left: auto; font-family: monospace; color: #8f8; }
+  header > :not(#status) { flex: none; white-space: nowrap; }
+  #status { margin-left: auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: monospace; color: #8f8; }
   main { flex: 1; display: flex; min-height: 0; }
   #view { flex: 1; position: relative; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; }

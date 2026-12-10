@@ -37,11 +37,14 @@ async function fetchScenes(url) {
   }
 }
 
-const HINT = `use + Image / + Mask / + Model / + DICOM, or drop files or a DICOM folder here (${[...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS, MAT_EXTENSION, DICOM_EXTENSION].join(" ")})`;
+const HINT = "drop files or a folder here, or use the + buttons";
+const FORMATS = `formats: ${[...IMAGE_EXTENSIONS, ...MODEL_EXTENSIONS, MAT_EXTENSION, DICOM_EXTENSION].join(" ")}, DICOM folders`;
 
 export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = document.body }) {
+  // one line in the header (cut with "..." in CSS); the full text is the tooltip
   const status = (text, ok = true) => {
     statusEl.textContent = text;
+    statusEl.title = text === HINT ? FORMATS : text;
     statusEl.style.color = ok ? "" : "#f88";
   };
 
