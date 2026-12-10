@@ -17,6 +17,28 @@ in one view, with 2D slices and a 3D render.
 **Demo:** <https://marekkoc.github.io/mk-viewer3d/> (GitHub Pages, with the small data set in `demo/data/`;
 the DICOM tags page: <https://marekkoc.github.io/mk-viewer3d/tags.html>).
 
+## Screenshots
+
+Brain image crop with a vessel mask (red, on the slices) and the vessel surface (`.vtp`, gold):
+
+![Vessel image, mask and surface](docs/screenshots/viewer-vessels.png)
+
+Vessel skeleton branches coloured by branch number (scene 10, from the mk_vtk examples):
+
+![Skeleton branches](docs/screenshots/viewer-branches.png)
+
+Numerical vessel tree model, iso-surface (scene 05):
+
+![Vessel tree model](docs/screenshots/viewer-vessel-model.png)
+
+DICOM series of an MR phantom, converted in the browser by dcm2niix:
+
+![DICOM series](docs/screenshots/viewer-dicom.png)
+
+DICOM tags page (`tags.html`):
+
+![DICOM tags](docs/screenshots/tags.png)
+
 ## Quick start
 
 Requirements: Python 3 (local web server), a browser with WebGL 2.
@@ -165,6 +187,7 @@ scripts/make_scenes.py      makes scenes from the mk_vtk examples in data/scenes
 scripts/make_demo_data.py   copies a small subset of data/ to demo/data/ (the GitHub Pages demo)
 scripts/serve.sh            local web server on port 7600
 demo/data/                  demo data in git: samples.json, scenes.json and their files
+docs/screenshots/           screenshots used in this README
 ```
 
 ## Third-party libraries
