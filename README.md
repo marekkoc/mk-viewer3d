@@ -14,6 +14,9 @@ in one view, with 2D slices and a 3D render.
 
 **Status:** prototype; the planned first version (v1) is complete.
 
+**Demo:** <https://marekkoc.github.io/mk-viewer3d/> (GitHub Pages, with the small data set in `demo/data/`;
+the DICOM tags page: <https://marekkoc.github.io/mk-viewer3d/tags.html>).
+
 ## Quick start
 
 Requirements: Python 3 (local web server), a browser with WebGL 2.
@@ -22,7 +25,11 @@ Requirements: Python 3 (local web server), a browser with WebGL 2.
 scripts/serve.sh            # http://127.0.0.1:7600/
 ```
 
-Test data lives in `data/` (not in git). To make it from the
+The page takes its Samples, Scenes and the "example" link from `data/` if it has `samples.json`,
+else from `demo/data/`. `demo/data/` is in git (about 15 MB: the bg01 vessel image, mask and surface,
+the phantom DICOM series and six scenes), so a fresh clone works at once.
+
+Full local test data lives in `data/` (not in git). To make it from the
 [mk_vtk](https://github.com/marekkoc/mk_vtk) sample data, in the mk_vtk Python environment
 (nibabel, numpy, vtk):
 
@@ -43,6 +50,12 @@ python scripts/make_scenes.py --src /path/to/mk_vtk-sample-data
 It writes the files to `data/scenes/` and the list to `data/scenes.json`
 (`[{ id, title, source, layers: [{ file, kind, color, opacity, colormap, scalar, cal_min, cal_max }] }]`,
 `file` relative to the list; options other than `file` and `kind` are optional).
+
+`demo/data/` is a fixed subset of `data/`, copied by a third script (no packages needed), after the two above:
+
+```bash
+python3 scripts/make_demo_data.py
+```
 
 ## Using the page
 
@@ -149,7 +162,9 @@ lib/                        third-party libraries, pinned (see lib/VERSIONS.md)
 scripts/vendor.sh           downloads the libraries into lib/
 scripts/make_sample_data.py makes local test data in data/ and data/samples.json
 scripts/make_scenes.py      makes scenes from the mk_vtk examples in data/scenes/ and data/scenes.json
+scripts/make_demo_data.py   copies a small subset of data/ to demo/data/ (the GitHub Pages demo)
 scripts/serve.sh            local web server on port 7600
+demo/data/                  demo data in git: samples.json, scenes.json and their files
 ```
 
 ## Third-party libraries
