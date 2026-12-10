@@ -97,7 +97,7 @@ function patchSliceRenderShader(nv) {
 }
 
 export async function createVolumeView(canvas, { layout = "hero", render3d = "planes", crosshair3d = false,
-                                                 backColor = [0.07, 0.07, 0.07, 1] } = {}) {
+                                                 backColor = [0.85, 0.85, 0.85, 1] } = {}) {
   const nv = new Niivue({
     backColor,
     show3Dcrosshair: crosshair3d,  // 3D crosshair: off by default, see setCrosshair3d()
