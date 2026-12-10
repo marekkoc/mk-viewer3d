@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mk-viewer3d - DICOM tags</title>
+<!-- DICOM tag viewer (read only, no 3D): files or folders from drag-and-drop or the buttons (src/tags-app.js). Created: 2026-12-10 -->
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 14px system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; gap: 12px; align-items: center; padding: 6px 10px; background: #1b1b1b; }
+  header a { color: #9cf; }
+  #status { margin-left: auto; font-family: monospace; color: #8f8; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #files { width: 280px; overflow-y: auto; padding: 8px 10px; background: #1b1b1b; border-right: 1px solid #333; }
+  #files h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; color: #999; }
+  .open-buttons { display: flex; gap: 4px; margin-bottom: 12px; }
+  .open-buttons button { flex: 1; padding: 4px 0; white-space: nowrap; font-size: 12px; background: #2a2a2a; color: #ddd; border: 1px solid #444; border-radius: 3px; cursor: pointer; }
+  .open-buttons button:hover { background: #333; }
+  .series { margin-bottom: 10px; }
+  .series-title { color: #bbb; font-size: 13px; margin-bottom: 3px; }
+  .file { display: block; width: 100%; margin-top: 2px; padding: 2px 6px; background: #222; color: #ddd; border: 1px solid #333; border-radius: 3px; cursor: pointer; text-align: left; font: 12px monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file:hover { background: #2e2e2e; }
+  .file.selected { border-color: #7aa7d0; background: #2a3a4a; }
+  #tags { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .toolbar { display: flex; gap: 12px; align-items: center; padding: 6px 10px; border-bottom: 1px solid #333; }
+  .toolbar input[type=search] { width: 260px; background: #222; color: #ddd; border: 1px solid #444; padding: 3px 6px; }
+  .toolbar label { color: #aaa; }
+  .toolbar .count { margin-left: auto; color: #888; font-size: 12px; }
+  .table-box { flex: 1; overflow: auto; }
+  table { border-collapse: collapse; width: 100%; font: 12px monospace; }
+  th { position: sticky; top: 0; background: #1b1b1b; color: #999; text-align: left; font-weight: normal; padding: 4px 8px; border-bottom: 1px solid #333; }
+  td { padding: 2px 8px; border-bottom: 1px solid #1e1e1e; vertical-align: top; }
+  td.value { white-space: pre-wrap; word-break: break-all; }
+  tr.item td { color: #888; }
+  .empty { color: #777; padding: 20px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "@niivue/dcm2niix": "./lib/dcm2niix/index.jpeg.js"
+} }
+</script>
+</head>
+<body>
+<header>
+  <b>mk-viewer3d</b> <span>DICOM tags</span>
+  <a href="index.html">viewer</a>
+  <span id="status">loading...</span>
+</header>
+<main><aside id="files"></aside><section id="tags"></section></main>
+<script type="module">
+import { startTagsApp } from "./src/tags-app.js";
+
+const statusEl = document.getElementById("status");
+try {
+  startTagsApp({ filesEl: document.getElementById("files"), tagsEl: document.getElementById("tags"), statusEl });
+} catch (e) {
+  console.error(e);
+  statusEl.textContent = `ERROR: ${e.message}`;
+  statusEl.style.color = "#f88";
+}
+</script>
+</body>
+</html>
