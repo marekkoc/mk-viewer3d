@@ -23,6 +23,7 @@
 import { Niivue, NVImage, NVMesh, NVMeshLayerDefaults, SLICE_TYPE, SHOW_RENDER, DRAG_MODE } from "@niivue/niivue";
 import { readVtp } from "../io/vtk-reader.js";
 import { readVes } from "../io/ves-reader.js";
+import { readTre } from "../io/tre-reader.js";
 import { fileName, extension } from "../io/formats.js";
 
 const LAYOUTS = ["hero", "grid", "3d", "2d"];
@@ -311,7 +312,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     return id;
   }
 
-  // color: [r, g, b] 0-255; default: the colour in a .ves file, else fallbackColor, else white
+  // color: [r, g, b] 0-255; default: the colour in a .ves / .tre file, else fallbackColor, else white
   // geometry: a ready mesh { points, triangles, scalars } (src is then ignored, give name)
   async function loadModel(src, { color = null, fallbackColor = null, opacity = 1, scalar = null,
                                   colormap = "warm", name, geometry = null } = {}) {
@@ -319,11 +320,12 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     const ext = extension(name);
     let mesh;
     let data = {};
-    if (geometry || ext === ".vtp" || ext === ".ves") {
+    if (geometry || ext === ".vtp" || ext === ".ves" || ext === ".tre") {
       let geom = geometry;
       if (!geom) {
         const buffer = await readBuffer(src);
-        geom = ext === ".vtp" ? readVtp(buffer) : readVes(new TextDecoder().decode(buffer));
+        const text = () => new TextDecoder().decode(buffer);
+        geom = ext === ".vtp" ? readVtp(buffer) : ext === ".tre" ? readTre(text()) : readVes(text());
       }
       data = geom.scalars ?? {};
       if (scalar && !data[scalar]) {
@@ -334,7 +336,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
       mesh = new NVMesh(geom.points, geom.triangles, name, rgba255, opacity, true, nv.gl);
       mesh.updateMesh(nv.gl);
     } else {
-      if (scalar) throw new Error(`${name}: scalar colouring is supported for .vtp and .ves only`);
+      if (scalar) throw new Error(`${name}: scalar colouring is supported for .vtp, .ves and .tre only`);
       color ??= fallbackColor ?? [255, 255, 255];
       const opts = { gl: nv.gl, name, rgba255: new Uint8Array([...color.slice(0, 3), 255]), opacity };
       mesh = typeof src === "string"

@@ -8,7 +8,8 @@
 //                                                      (src/ui/raw-dialog.js); null = cancelled, no layer
 //
 // .npy and .raw images are converted to NIfTI in memory (src/io/raw-reader.js), .vti too
-// (src/io/vti-reader.js).
+// (src/io/vti-reader.js). .mha (MetaImage, data in the file) is read by NiiVue itself.
+// .tre (TubeTK vessel tree) -> tubes (src/io/tre-reader.js).
 // .mat (MATLAB 5): one variable (askMat(name, vars) chooses if there are several, src/ui/mat-dialog.js);
 // by shape: 3D array -> image; N x 3..32 array -> model, a centreline through columns 4-6
 // (1-3 if fewer than 6 columns), drawn as a thin tube with balls; other 2D -> image (one slice).
@@ -18,7 +19,7 @@
 // splitDicom(srcs) picks them out: .dcm, or files without a known extension that start like DICOM.
 //
 // Created: 2026.12.09
-// Updated: 2026.12.10
+// Updated: 2026.12.11
 
 import { npyToNifti, rawToNifti, arrayToNifti } from "./raw-reader.js";
 import { vtiToNifti } from "./vti-reader.js";
@@ -26,9 +27,9 @@ import { isDicom, dicomToVolumes } from "./dicom-loader.js";
 import { readMat } from "./mat-reader.js";
 import { tubeMesh } from "./tube-mesh.js";
 
-export const IMAGE_EXTENSIONS = [".nii", ".nii.gz", ".npy", ".raw", ".vti"];
+export const IMAGE_EXTENSIONS = [".nii", ".nii.gz", ".mha", ".npy", ".raw", ".vti"];  // .mha: read by NiiVue
 const CONVERTED = [".npy", ".raw", ".vti"];  // converted to NIfTI in memory
-export const MODEL_EXTENSIONS = [".vtp", ".stl", ".vtk", ".ves"];  // .vtk: legacy PolyData; .ves: vessel tree
+export const MODEL_EXTENSIONS = [".vtp", ".stl", ".vtk", ".ves", ".tre"];  // .vtk: legacy PolyData; .ves, .tre: vessel trees
 export const MAT_EXTENSION = ".mat";  // image or model, by the array shape
 export const DICOM_EXTENSION = ".dcm";  // DICOM files without an extension are found by their content
 
@@ -159,9 +160,9 @@ export async function loadFile(view, src, { kind, askRaw, askMat, ...opts } = {}
   }
   if (kind === "model") {
     if (!MODEL_EXTENSIONS.includes(ext)) throw new Error(`${name}: a model must be ${MODEL_EXTENSIONS.join(", ")}`);
-    // .ves: the colour written in the file wins; the palette colour is used if the file has none
+    // .ves, .tre: the colour written in the file wins; the palette colour is used if the file has none
     const palette = opts.color ? null : MODEL_COLORS[nextColor++ % MODEL_COLORS.length];
-    if (ext === ".ves") return view.loadModel(src, { ...opts, fallbackColor: palette });
+    if (ext === ".ves" || ext === ".tre") return view.loadModel(src, { ...opts, fallbackColor: palette });
     return view.loadModel(src, { ...opts, color: opts.color ?? palette });
   }
   if (ext === DICOM_EXTENSION) throw new Error(`${name}: DICOM files are loaded with loadDicom (all files of a series together)`);
