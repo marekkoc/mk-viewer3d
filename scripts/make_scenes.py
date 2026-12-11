@@ -7,6 +7,10 @@ triangle meshes in .vtp (lines become thin tubes: the viewer draws triangles onl
 Scenes: 03 voxel skeleton, 05 vessel model normal01, 09 tangent vectors, 10 skeleton branches,
 11 vessel centrelines, 12 .ves vessel tree, 13 vessel path.
 
+With --tof (a folder of public TOF-MRA cases, see TOF_CASES; local only, not for the demo):
+tof-lausanne, tof-ixi - TOF image, circle of Willis mask and a model of the mask (one surface
+per label, point array "label"); tof-unc - TOF image (.mha) and the whole vessel tree (.tre).
+
 Outputs (data/ is not in git):
 - scenes/<id>_<name>/*.vtp, *.nii.gz: files of one scene
 - scenes/shared/: files used by more than one scene
@@ -22,15 +26,16 @@ Scenes 10 and 11 reuse data/bg01cm_x1.nii.gz: run scripts/make_sample_data.py fi
 
 Run in the mk_vtk Python environment (mk_vtk, nibabel, numpy, vtk):
     /path/to/mk_vtk/.venv/bin/python scripts/make_scenes.py \
-        [--src /path/to/mk_vtk-sample-data] [--out data]
-The source folder can also be given as MK_VTK_DATA.
+        [--src /path/to/mk_vtk-sample-data] [--tof /path/to/dane-tof] [--out data]
+The source folders can also be given as MK_VTK_DATA and MK_TOF_DATA.
 
 Created: 2026.12.10
-Updated: 2026.12.10
+Updated: 2026.12.11
 """
 import argparse
 import json
 import os
+import shutil
 from pathlib import Path
 
 import nibabel as nib
@@ -131,11 +136,11 @@ class Scenes:
         self.out = out
         self.entries = []
 
-    def scene(self, sid, name, title):
+    def scene(self, sid, name, title, source=None):
         folder = self.out / "scenes" / f"{sid}_{name}"
         folder.mkdir(parents=True, exist_ok=True)
         self.entries.append({"id": sid, "title": title,
-                             "source": f"mk_vtk examples/{sid}_{name}.py", "layers": []})
+                             "source": source or f"mk_vtk examples/{sid}_{name}.py", "layers": []})
         return folder
 
     def layer(self, path, kind, **opts):
@@ -284,10 +289,86 @@ def scene_13(sc, src, image_path):
     sc.vtp(keep_arrays(tree), d / "thick_tree.vtp", color=rgb((0.8, 0.8, 0.8)), opacity=0.25)
 
 
+# --- TOF-MRA scenes (--tof) ---------------------------------------------------------------------
+# One case of each public source, as downloaded to the --tof folder (its README.md: sources,
+# licenses, citations). Files are copied unchanged; the CoW masks also get a surface model.
+TOF_CASES = [
+    {"id": "tof-lausanne", "name": "sub-000", "title": "TOF Lausanne sub-000 (circle of Willis)",
+     "source": "TopCoW (Zenodo 15692630), OpenNeuro Lausanne TOF-MRA cohort; CC0",
+     "image": "lausanne/sub-000_ses-20110101_angio_LPS.nii.gz",
+     "mask": "lausanne/sub-000_ses-20110101_angio_LPS_full_LPS_Mask.nii.gz"},
+    {"id": "tof-ixi", "name": "IXI012", "title": "TOF IXI012 (circle of Willis)",
+     "source": "TopCoW (Zenodo 15692630), IXI dataset (brain-development.org); CC BY-SA 3.0",
+     "image": "ixi/IXI012-HH-1211-MRA_LPS_DFmasked_ROI-braincase.nii.gz",
+     "mask": "ixi/IXI012-HH-1211-MRA_LPS_DFmasked_ROI-braincase_full_LPS_Mask.nii.gz"},
+    {"id": "tof-unc", "name": "Normal-002", "title": "TOF UNC Normal-002 (whole vessel tree)",
+     "source": "UNC CASILab healthy MR database (data.kitware.com); research use, no redistribution",
+     "image": "unc/Normal002-MRA.mha", "tree": "unc/VascularNetwork.tre"},
+]
+
+
+def label_surface(labels, affine, iterations=20):
+    """Surface of every label > 0 of a label image (discrete flying edges, windowed sinc smoothing),
+    points in mm (world coordinates of the NIfTI affine), point array "label"."""
+    data = vtk.vtkImageData()
+    data.SetDimensions(*labels.shape)
+    scalars = ns.numpy_to_vtk(np.ascontiguousarray(labels.ravel(order="F"), dtype=np.int16), deep=True)  # x fastest
+    scalars.SetName("label")
+    data.GetPointData().SetScalars(scalars)
+    values = [int(v) for v in np.unique(labels) if v > 0]
+    fe = vtk.vtkDiscreteFlyingEdges3D()
+    fe.SetInputData(data)
+    fe.SetNumberOfContours(len(values))
+    for i, v in enumerate(values):
+        fe.SetValue(i, v)
+    fe.ComputeScalarsOn()
+    smooth = vtk.vtkWindowedSincPolyDataFilter()
+    smooth.SetInputConnection(fe.GetOutputPort())
+    smooth.SetNumberOfIterations(iterations)
+    smooth.SetPassBand(0.05)
+    smooth.NonManifoldSmoothingOn()
+    smooth.NormalizeCoordinatesOn()
+    smooth.Update()
+    poly = smooth.GetOutput()
+    pts = ns.vtk_to_numpy(poly.GetPoints().GetData()).astype(float)
+    poly.GetPoints().SetData(ns.numpy_to_vtk(pts @ affine[:3, :3].T + affine[:3, 3], deep=True))
+    if np.linalg.det(affine[:3, :3]) < 0:  # a mirroring affine turns the triangles inside out
+        rev = vtk.vtkReverseSense()
+        rev.SetInputData(poly)
+        rev.Update()
+        poly = rev.GetOutput()
+    label = poly.GetPointData().GetScalars()
+    label.SetName("label")
+    return keep_arrays(poly, ["label"]), values
+
+
+def tof_scenes(sc, tof):
+    for case in TOF_CASES:
+        print(case["id"])
+        d = sc.scene(case["id"], case["name"], case["title"], case["source"])
+        image_path = d / Path(case["image"]).name
+        shutil.copy2(tof / case["image"], image_path)
+        sc.layer(image_path, "image", colormap="gray")
+        if "mask" in case:
+            mask_path = d / Path(case["mask"]).name
+            shutil.copy2(tof / case["mask"], mask_path)
+            sc.layer(mask_path, "mask", color="red", opacity=0.3)
+            m = nib.load(mask_path)
+            surface, values = label_surface(np.asarray(m.dataobj), m.affine)
+            sc.vtp(surface, d / "cow_labels.vtp", scalar="label", colormap="hsv")
+            print(f"  labels: {values}")
+        if "tree" in case:
+            tree_path = d / Path(case["tree"]).name
+            shutil.copy2(tof / case["tree"], tree_path)
+            sc.layer(tree_path, "model", scalar="radius_mm", colormap="warm")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--src", type=Path, default=os.environ.get("MK_VTK_DATA"),
                    help="mk_vtk sample data folder (default: $MK_VTK_DATA)")
+    p.add_argument("--tof", type=Path, default=os.environ.get("MK_TOF_DATA"),
+                   help="TOF-MRA cases folder (default: $MK_TOF_DATA; none: no TOF scenes)")
     p.add_argument("--out", type=Path, default=ROOT / "data", help="output folder (default: data/)")
     args = p.parse_args()
     if args.src is None:
@@ -320,6 +401,8 @@ def main():
     print("11"); scene_11(sc, b, bg01_image, vessels_path)
     print("12"); scene_12(sc, src, normal01_image)
     print("13"); scene_13(sc, src, normal01_image)
+    if args.tof:
+        tof_scenes(sc, Path(args.tof))
 
     missing = [l["file"] for s in sc.entries for l in s["layers"] if not (out / l["file"]).exists()]
     if missing:

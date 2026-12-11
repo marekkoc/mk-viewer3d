@@ -73,6 +73,14 @@ It writes the files to `data/scenes/` and the list to `data/scenes.json`
 (`[{ id, title, source, layers: [{ file, kind, color, opacity, colormap, scalar, cal_min, cal_max }] }]`,
 `file` relative to the list; options other than `file` and `kind` are optional).
 
+With `--tof /path/to/tof-cases` (or `MK_TOF_DATA`) it also adds three TOF-MRA scenes from public
+data, for local use only (not in the demo): `tof-lausanne` and `tof-ixi` - a TOF image, its circle
+of Willis mask and a surface model of the mask coloured by label (one case each of the
+[TopCoW release](https://zenodo.org/records/15692630): OpenNeuro Lausanne, CC0; IXI, CC BY-SA 3.0),
+and `tof-unc` - a TOF image (`.mha`) with the whole vessel tree (`.tre`) of the
+[UNC healthy MR database](https://data.kitware.com/#collection/591086ee8d777f16d01e0724)
+(research use, no redistribution). The expected file names are in `TOF_CASES` in the script.
+
 `demo/data/` is a fixed subset of `data/`, copied by a third script (no packages needed), after the two above:
 
 ```bash
@@ -201,7 +209,7 @@ src/ui/mat-dialog.js        .mat variable dialog
 lib/                        third-party libraries, pinned (see lib/VERSIONS.md)
 scripts/vendor.sh           downloads the libraries into lib/
 scripts/make_sample_data.py makes local test data in data/ and data/samples.json
-scripts/make_scenes.py      makes scenes from the mk_vtk examples in data/scenes/ and data/scenes.json
+scripts/make_scenes.py      makes scenes from the mk_vtk examples (and TOF cases) in data/scenes/, data/scenes.json
 scripts/make_demo_data.py   copies a small subset of data/ to demo/data/ (the GitHub Pages demo)
 scripts/serve.sh            local web server on port 7600
 demo/data/                  demo data in git: samples.json, scenes.json and their files
