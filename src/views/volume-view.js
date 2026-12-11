@@ -9,6 +9,7 @@
 //   view.onContrastChange(cb);  // after the window was changed with the right mouse button
 //   view.setProjection({ axial: "MIP", coronal: "MinIP", slabMM: 20 });  // per slice plane, 2D and 3D
 //   view.setProjection({ axial: "off", coronal: "off", sagittal: "off" });
+//   view.resetCamera("axial");  view.resetCamera("sagittal", { opposite: true });  view.resetCamera();
 //
 // Mouse: left - crosshair (2D), rotate (3D); right drag - brightness / contrast of the background
 // image (window / level: down brighter, up darker; left more contrast, right less); middle drag - pan.
@@ -37,6 +38,15 @@ async function readBuffer(src) {
 // Projection: slice planes in the order of NiiVue's RAS texture axes (x, y, z) and the modes
 const PLANES = ["sagittal", "coronal", "axial"];
 const PROJECTION_MODES = ["off", "MIP", "MinIP"];
+
+// 3D camera [azimuth, elevation] facing each slice plane: [front, opposite side]
+// (NiiVue: 0, 0 looks from posterior, 90, 0 from the left, 0, 90 from above); null: NiiVue's default.
+const CAMERA_VIEWS = {
+  axial: [[0, 90], [0, -90]],      // from superior (S), inferior (I)
+  coronal: [[180, 0], [0, 0]],     // from anterior (A), posterior (P)
+  sagittal: [[90, 0], [270, 0]],   // from left (L), right (R)
+  null: [[110, 10]],
+};
 
 function minMax(values) {
   let mn = Infinity, mx = -Infinity;
@@ -433,6 +443,15 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     nv.setSliceType(SLICE_TYPE.MULTIPLANAR);
   }
 
+  // 3D camera facing a slice plane ("axial" | "coronal" | "sagittal"; opposite: from the other side),
+  // or NiiVue's default oblique view (no plane); the 3D zoom goes back to 1.
+  function resetCamera(plane = null, { opposite = false } = {}) {
+    if (!(String(plane) in CAMERA_VIEWS)) throw new Error(`unknown plane: ${plane} (use ${PLANES.join(", ")})`);
+    const views = CAMERA_VIEWS[String(plane)];
+    nv.scene.volScaleMultiplier = 1;
+    nv.setRenderAzimuthElevation(...views[opposite ? views.length - 1 : 0]);
+  }
+
   function setCrosshair3d(on) {
     nv.opts.show3Dcrosshair = Boolean(on);
     nv.drawScene();
@@ -456,6 +475,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     setLayout,
     setRender3d,
     setCrosshair3d,
+    resetCamera,
     crosshair3d: () => nv.opts.show3Dcrosshair,
     setProjection,
     projection: () => ({ ...projection }),

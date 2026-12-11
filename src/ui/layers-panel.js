@@ -12,6 +12,7 @@
 // scripts/make_sample_data.py) loads test files with one click.
 // With onScene and scenes (a promise of the data/scenes.json list, written by
 // scripts/make_scenes.py), a "Scenes" list: one click calls onScene(scene).
+// A "view" row: 3D camera facing a slice plane or the default view (see cameraControls).
 // With images or masks loaded: projection controls (a slice plane and its off / MIP / MinIP,
 // slab thickness).
 //
@@ -160,6 +161,21 @@ function projectionControls(view, state) {
     el("div", { className: "layer-controls" }, el("span", { textContent: "slab" }), slab, value));
 }
 
+// 3D camera facing a slice plane (keys 1 / 2 / 3, Shift: from the other side) or the default view (0).
+const CAMERA_BUTTONS = [["axial", "1", "superior (S)"], ["coronal", "2", "anterior (A)"], ["sagittal", "3", "left (L)"]];
+
+function cameraControls(view) {
+  const buttons = CAMERA_BUTTONS.map(([plane, key, side]) => {
+    const b = el("button", { type: "button", textContent: plane,
+                             title: `3D view facing the ${plane} plane, from ${side} (key ${key}; Shift+${key}: the other side)` });
+    b.onclick = e => view.resetCamera(plane, { opposite: e.shiftKey });
+    return b;
+  });
+  const reset = el("button", { type: "button", textContent: "reset", title: "default 3D view (key 0)" });
+  reset.onclick = () => view.resetCamera();
+  return el("div", { className: "layer-controls camera" }, el("span", { textContent: "view" }), ...buttons, reset);
+}
+
 // Brightness window of an image: "min" and "max" sliders over the data range, with their values.
 function windowControls(view, layer) {
   const lo = layer.global_min, hi = layer.global_max;
@@ -246,6 +262,7 @@ export function createLayersPanel(container, view,
     const layers = view.layers();
     container.replaceChildren(
       el("div", { className: "open-buttons" }, ...(onOpen ? openButtons(onOpen).childNodes : []), crosshairButton(view)),
+      cameraControls(view),
       sceneList ?? "",
       samples ?? "",
       layers.some(l => l.type !== "model") ? projectionControls(view, projectionState) : "",

@@ -11,7 +11,8 @@
 // Images are loaded first, then masks, then models, so the scene does not depend on the file order.
 // DICOM: dropped files or folders (and + DICOM, and a series in Samples) - all DICOM files go to
 // dcm2niix together, one image per series.
-// Keys: m - MIP on all slice planes, Shift+M - MinIP on all planes (again: off).
+// Keys: m - MIP on all slice planes, Shift+M - MinIP on all planes (again: off);
+// 1 / 2 / 3 - 3D view facing the axial / coronal / sagittal plane (Shift: other side), 0 - default view.
 //
 // Created: 2026.12.09
 // Updated: 2026.12.11
@@ -98,6 +99,15 @@ export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = 
   };
   window.addEventListener("keydown", onProjectionKey, { capture: true });
   window.addEventListener("keyup", onProjectionKey, { capture: true });
+
+  // Keys: 1 / 2 / 3 - 3D view facing the axial / coronal / sagittal plane (Shift: from the other
+  // side), 0 - the default 3D view. e.code: Shift+1 gives the key "!".
+  const CAMERA_KEYS = { Digit1: "axial", Digit2: "coronal", Digit3: "sagittal", Digit0: null };
+  window.addEventListener("keydown", e => {
+    if (!(e.code in CAMERA_KEYS) || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.target.closest?.("select, textarea, input:not([type=range]):not([type=checkbox])")) return;
+    view.resetCamera(CAMERA_KEYS[e.code], { opposite: e.shiftKey });
+  });
 
   // items: [{ src, kind, opts }] - src: URL or File; kind: "image" | "mask" | "model" | "dicom" |
   // null (unsupported); opts (optional): layer options, e.g. { color, opacity, colormap, scalar }.

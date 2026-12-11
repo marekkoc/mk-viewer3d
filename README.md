@@ -97,6 +97,9 @@ python3 scripts/make_demo_data.py
   brightness and contrast of the background image (down brighter, up darker; left more contrast,
   right less); middle button drag - pan; wheel - zoom (3D) or change slice (2D).
 - **3D crosshair:** the crosshair button (off by default) shows the cursor lines in the 3D view.
+- **View:** the buttons "axial", "coronal", "sagittal" turn the 3D view to face that plane, from superior,
+  anterior, left (Shift+click: from the other side); "reset" gives the default oblique view. The 3D zoom
+  goes back to 1. Keys: **1**, **2**, **3** (Shift: the other side), **0** - reset.
 - **Projection** (shown when an image or mask is loaded): a slice plane (axial, coronal, sagittal) and
   its mode: "off", "MIP" or "MinIP" (maximum / minimum intensity projection); the slab thickness in mm
   is one for all planes (right end: "full", the whole volume). The plane shows, in 2D and in the 3D view,
@@ -152,6 +155,8 @@ view.layers();                                  // [{ id, name, type, visible, o
 view.setLayout("grid");                         // "hero" | "grid" | "3d" | "2d"
 await view.setRender3d("volume");               // "planes" | "volume"
 view.setCrosshair3d(true);  view.crosshair3d(); // 3D crosshair on / off
+view.resetCamera("axial");                      // 3D view facing a plane: "axial" | "coronal" | "sagittal"
+view.resetCamera("sagittal", { opposite: true }); // from the other side;  view.resetCamera(): default view
 view.setProjection({ axial: "MIP", coronal: "MinIP", slabMM: 20 });  // per plane: "off" | "MIP" | "MinIP"; slabMM: Infinity = whole volume
 view.projection();                              // { axial, coronal, sagittal, slabMM }
 view.niivue;                                    // the NiiVue instance, for everything else
@@ -187,7 +192,7 @@ src/io/mat-reader.js        MATLAB 5 .mat reader
 src/io/tube-mesh.js         cylinder and sphere meshes
 src/io/dicom-loader.js      DICOM series -> NIfTI (dcm2niix), DICOM file check, dropped folders
 src/io/dicom-tags.js        DICOM tags (dcmjs), tags that differ in a series
-src/ui/layers-panel.js      open buttons, Scenes, Samples, layers, 3D crosshair button
+src/ui/layers-panel.js      open buttons, view buttons, Scenes, Samples, layers, 3D crosshair button
 src/ui/raw-dialog.js        .raw parameters dialog
 src/ui/mat-dialog.js        .mat variable dialog
 lib/                        third-party libraries, pinned (see lib/VERSIONS.md)
