@@ -11,9 +11,10 @@
 // Images are loaded first, then masks, then models, so the scene does not depend on the file order.
 // DICOM: dropped files or folders (and + DICOM, and a series in Samples) - all DICOM files go to
 // dcm2niix together, one image per series.
+// Keys: m - MIP on all slice planes, Shift+M - MinIP on all planes (again: off).
 //
 // Created: 2026.12.09
-// Updated: 2026.12.10
+// Updated: 2026.12.11
 
 import { createVolumeView } from "./views/volume-view.js";
 import { kindOf, loadFile, loadDicom, splitDicom, fileName,
@@ -80,6 +81,23 @@ export async function startApp({ canvas, statusEl, panelEl = null, dropTarget = 
       })
     : null;
   view.onContrastChange(() => panel?.refresh());  // keep the window sliders in step
+
+  // Keys: m - MIP on all slice planes, Shift+M - MinIP on all planes; the same key again: off.
+  // Capture phase on window: NiiVue's canvas uses M to cycle its mouse drag mode, stop that.
+  // Not while typing in a field or choosing in a list.
+  const onProjectionKey = e => {
+    if (e.code !== "KeyM" || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.target.closest?.("select, textarea, input:not([type=range]):not([type=checkbox])")) return;
+    e.stopPropagation();
+    if (e.type !== "keydown" || e.repeat) return;
+    const mode = e.shiftKey ? "MinIP" : "MIP";
+    const p = view.projection();
+    const next = ["axial", "coronal", "sagittal"].every(x => p[x] === mode) ? "off" : mode;
+    view.setProjection({ axial: next, coronal: next, sagittal: next });
+    panel?.refresh();
+  };
+  window.addEventListener("keydown", onProjectionKey, { capture: true });
+  window.addEventListener("keyup", onProjectionKey, { capture: true });
 
   // items: [{ src, kind, opts }] - src: URL or File; kind: "image" | "mask" | "model" | "dicom" |
   // null (unsupported); opts (optional): layer options, e.g. { color, opacity, colormap, scalar }.

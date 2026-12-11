@@ -97,6 +97,14 @@ python3 scripts/make_demo_data.py
   brightness and contrast of the background image (down brighter, up darker; left more contrast,
   right less); middle button drag - pan; wheel - zoom (3D) or change slice (2D).
 - **3D crosshair:** the crosshair button (off by default) shows the cursor lines in the 3D view.
+- **Projection** (shown when an image or mask is loaded): a slice plane (axial, coronal, sagittal) and
+  its mode: "off", "MIP" or "MinIP" (maximum / minimum intensity projection); the slab thickness in mm
+  is one for all planes (right end: "full", the whole volume). The plane shows, in 2D and in the 3D view,
+  the projection of a slab centred on it along its normal, so moving the slice moves the slab; the
+  layout and the models stay. Masks are always projected with MIP. Keys: **m** - MIP on all three
+  planes, **Shift+M** - MinIP on all three planes; the same key again turns it off. The projection is
+  done on the GPU on the displayed colours (8 bits after the colour map): exact for gray, by brightness
+  for other colour maps.
 - In the 3D view the three slice planes are drawn with the image and its masks on them.
 
 ## DICOM tags page
@@ -144,6 +152,8 @@ view.layers();                                  // [{ id, name, type, visible, o
 view.setLayout("grid");                         // "hero" | "grid" | "3d" | "2d"
 await view.setRender3d("volume");               // "planes" | "volume"
 view.setCrosshair3d(true);  view.crosshair3d(); // 3D crosshair on / off
+view.setProjection({ axial: "MIP", coronal: "MinIP", slabMM: 20 });  // per plane: "off" | "MIP" | "MinIP"; slabMM: Infinity = whole volume
+view.projection();                              // { axial, coronal, sagittal, slabMM }
 view.niivue;                                    // the NiiVue instance, for everything else
 ```
 

@@ -12,10 +12,11 @@
 // scripts/make_sample_data.py) loads test files with one click.
 // With onScene and scenes (a promise of the data/scenes.json list, written by
 // scripts/make_scenes.py), a "Scenes" list: one click calls onScene(scene).
-// With images or masks loaded: projection controls (off / MIP / MinIP, axis, slab thickness).
+// With images or masks loaded: projection controls (a slice plane and its off / MIP / MinIP,
+// slab thickness).
 //
 // Created: 2026.12.09
-// Updated: 2026.12.10
+// Updated: 2026.12.11
 
 // Colour maps offered first (if NiiVue has them); the full NiiVue list follows.
 const PREFERRED_COLORMAPS = ["gray", "red", "green", "blue", "hot", "warm", "cool", "plasma", "viridis", "inferno", "winter"];
@@ -127,36 +128,35 @@ function colormapSelect(view, current, onChange) {
   return select;
 }
 
-// Projection of the images and masks: off / MIP / MinIP, the axis (the view switches to that
-// 2D slice) and the slab thickness in mm (the slider's right end: the whole volume).
-function projectionControls(view) {
-  const p = view.projection();
+// Projection on the slice planes: a plane (axial / coronal / sagittal) and its mode (off / MIP /
+// MinIP); the slab thickness in mm is one for all planes (the slider's right end: the whole volume).
+// state.plane: the chosen plane, kept across refresh(). Keys m / Shift+M: see src/app.js.
+const PROJECTION_PLANES = ["axial", "coronal", "sagittal"];
+
+function projectionControls(view, state) {
   const select = (values, current, title) => {
     const sel = el("select", { title });
     for (const v of values) sel.append(el("option", { value: v, textContent: v, selected: v === current }));
     return sel;
   };
-  const mode = select(["off", "MIP", "MinIP"], p.mode, "maximum / minimum intensity projection");
-  const axis = select(["axial", "coronal", "sagittal"], p.axis, "projection axis (the 2D view)");
-  const slab = el("input", { type: "range", min: 1, step: 1, title: "slab thickness (mm); right end: the whole volume" });
+  const plane = select(PROJECTION_PLANES, state.plane, "slice plane");
+  const mode = select(["off", "MIP", "MinIP"], view.projection()[state.plane],
+                      "projection on this plane: maximum / minimum intensity in the slab");
+  const full = Math.max(2, ...PROJECTION_PLANES.map(p => Math.ceil(view.extentMM(p))));
+  const slabNow = view.projection().slabMM;
+  const slab = el("input", { type: "range", min: 1, max: full, step: 1, value: Number.isFinite(slabNow) ? Math.min(slabNow, full) : full,
+                             title: "slab thickness (mm), all planes; right end: the whole volume" });
   const value = el("span", { className: "window-value" });
-  const setRange = () => {
-    const full = Math.max(2, Math.ceil(view.extentMM(axis.value)));
-    slab.max = full;
-    slab.value = Number.isFinite(view.projection().slabMM) ? Math.min(view.projection().slabMM, full) : full;
-  };
-  const show = () => { value.textContent = Number(slab.value) >= Number(slab.max) ? "full" : `${slab.value} mm`; };
-  const enable = () => { axis.disabled = slab.disabled = mode.value === "off"; };
-  const slabMM = () => (Number(slab.value) >= Number(slab.max) ? Infinity : Number(slab.value));
-  mode.onchange = () => { enable(); view.setProjection({ mode: mode.value, axis: axis.value, slabMM: slabMM() }); };
-  axis.onchange = () => { setRange(); show(); view.setProjection({ axis: axis.value, slabMM: slabMM() }); };
-  slab.oninput = show;
-  slab.onchange = () => view.setProjection({ slabMM: slabMM() });  // on release: the projection takes ~1 s
-  setRange();
+  const slabMM = () => (Number(slab.value) >= full ? Infinity : Number(slab.value));
+  const show = () => { value.textContent = Number.isFinite(slabMM()) ? `${slab.value} mm` : "full"; };
+  const enable = () => { slab.disabled = PROJECTION_PLANES.every(p => view.projection()[p] === "off"); };
+  plane.onchange = () => { state.plane = plane.value; mode.value = view.projection()[plane.value]; };
+  mode.onchange = () => { view.setProjection({ [plane.value]: mode.value }); enable(); };
+  slab.oninput = () => { show(); view.setProjection({ slabMM: slabMM() }); };
   show();
   enable();
-  return el("div", { className: "projection" },
-    el("div", { className: "layer-controls" }, el("span", { textContent: "projection" }), mode, axis),
+  return el("div", { className: "projection", title: "keys: m - MIP on all planes, Shift+M - MinIP on all planes (again: off)" },
+    el("div", { className: "layer-controls" }, el("span", { textContent: "projection" }), plane, mode),
     el("div", { className: "layer-controls" }, el("span", { textContent: "slab" }), slab, value));
 }
 
@@ -239,6 +239,7 @@ export function createLayersPanel(container, view,
   let samples = null;  // built once, so its open / closed state survives refresh()
   if (onOpen && samplesUrl) samplesSection(samplesUrl, onOpen).then(box => { samples = box; refresh(); });
   let sceneList = null;
+  const projectionState = { plane: "axial" };
   if (onScene && scenes) scenesSection(scenes, onScene).then(box => { sceneList = box; refresh(); });
 
   function refresh() {
@@ -247,7 +248,7 @@ export function createLayersPanel(container, view,
       el("div", { className: "open-buttons" }, ...(onOpen ? openButtons(onOpen).childNodes : []), crosshairButton(view)),
       sceneList ?? "",
       samples ?? "",
-      layers.some(l => l.type !== "model") ? projectionControls(view) : "",
+      layers.some(l => l.type !== "model") ? projectionControls(view, projectionState) : "",
       el("h2", { textContent: "Layers" }),
       ...(layers.length ? layers.map(l => layerRow(view, l, refresh)) : [el("p", { className: "empty", textContent: "no layers" })]));
   }

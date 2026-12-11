@@ -7,8 +7,8 @@
 //   view.setLayer(m, { opacity: 0.5 });
 //   view.setLayer(img, { cal_min: 0, cal_max: 50 });  // brightness window of an image
 //   view.onContrastChange(cb);  // after the window was changed with the right mouse button
-//   view.setProjection({ mode: "MIP", axis: "axial", slabMM: 20 });  // slab MIP on one 2D view
-//   view.setProjection({ mode: "off" });                                // back to the data and layout
+//   view.setProjection({ axial: "MIP", coronal: "MinIP", slabMM: 20 });  // per slice plane, 2D and 3D
+//   view.setProjection({ axial: "off", coronal: "off", sagittal: "off" });
 //
 // Mouse: left - crosshair (2D), rotate (3D); right drag - brightness / contrast of the background
 // image (window / level: down brighter, up darker; left more contrast, right less); middle drag - pan.
@@ -17,7 +17,7 @@
 // Sources are a URL string or a File. Layers are addressed by id ("image-1", "model-2", ...).
 //
 // Created: 2026.12.09
-// Updated: 2026.12.10
+// Updated: 2026.12.11
 
 import { Niivue, NVImage, NVMesh, NVMeshLayerDefaults, SLICE_TYPE, SHOW_RENDER, DRAG_MODE } from "@niivue/niivue";
 import { readVtp } from "../io/vtk-reader.js";
@@ -34,45 +34,9 @@ async function readBuffer(src) {
   return res.arrayBuffer();
 }
 
-// Projection: RAS axis of the view normal and the NiiVue 2D view of each axis name
+// Projection: slice planes in the order of NiiVue's RAS texture axes (x, y, z) and the modes
+const PLANES = ["sagittal", "coronal", "axial"];
 const PROJECTION_MODES = ["off", "MIP", "MinIP"];
-const PROJECTION_AXES = { sagittal: 0, coronal: 1, axial: 2 };
-const PROJECTION_VIEWS = { sagittal: SLICE_TYPE.SAGITTAL, coronal: SLICE_TYPE.CORONAL, axial: SLICE_TYPE.AXIAL };
-
-// Slab projection along native voxel axis a: every voxel gets the max (or min) of the voxels
-// within half voxels before and after it on its line, so each slice of the result is the
-// projection of a slab centred on it (scrolling moves the slab). half >= n - 1: whole line.
-// src, out: typed arrays of one 3D frame (x fastest); out may not be src.
-function projectVolume(src, out, dims, a, half, useMax) {
-  const strides = [1, dims[0], dims[0] * dims[1]];
-  const [o1, o2] = [0, 1, 2].filter(x => x !== a);
-  const n = dims[a], step = strides[a];
-  const line = new Float64Array(n);
-  const dq = new Int32Array(n);  // indices of a monotonic deque (sliding window max / min)
-  const keep = useMax ? (x, y) => x > y : (x, y) => x < y;
-  for (let q = 0; q < dims[o2]; q++) {
-    for (let p = 0; p < dims[o1]; p++) {
-      const base = p * strides[o1] + q * strides[o2];
-      for (let i = 0; i < n; i++) line[i] = src[base + i * step];
-      if (half >= n - 1) {
-        let m = line[0];
-        for (let i = 1; i < n; i++) if (keep(line[i], m)) m = line[i];
-        for (let i = 0; i < n; i++) out[base + i * step] = m;
-        continue;
-      }
-      let head = 0, tail = 0, next = 0;
-      for (let i = 0; i < n; i++) {
-        const hi = Math.min(n - 1, i + half);
-        for (; next <= hi; next++) {
-          while (tail > head && !keep(line[dq[tail - 1]], line[next])) tail--;
-          dq[tail++] = next;
-        }
-        while (dq[head] < i - half) head++;
-        out[base + i * step] = line[dq[head]];
-      }
-    }
-  }
-}
 
 function minMax(values) {
   let mn = Infinity, mx = -Infinity;
@@ -80,14 +44,108 @@ function minMax(values) {
   return [mn, mx];
 }
 
+// --- shader patches ------------------------------------------------------------------------
+// If a shader text does not match (other NiiVue version), NiiVue's shader is kept with a warning.
+
+// Projection on the slice planes, shared by the patched shaders. NiiVue samples one RGBA texture
+// (the data after the colour map, in RAS order) for all planes, so the projection is done per
+// fragment: samples along the plane normal within the slab, the brightest (MIP) or darkest
+// (MinIP) one wins. Overlays (masks) compare alpha and are always MIP, so masks cover the
+// structures in the slab.
+//   mkProjMode: per texture axis x, y, z (sagittal, coronal, axial plane): 0 off, 1 MIP, 2 MinIP
+//   mkProjHalf: half slab thickness per axis, as a fraction of the volume (1: the whole volume)
+const PROJECT_GLSL = `
+uniform ivec3 mkProjMode;
+uniform vec3 mkProjHalf;
+vec4 mkProject(highp sampler3D tex, vec3 p, int a, bool isOverlay) {
+	vec4 best = texture(tex, p);
+	vec3 axis = vec3(a == 0 ? 1.0 : 0.0, a == 1 ? 1.0 : 0.0, a == 2 ? 1.0 : 0.0);
+	int mode = a == 0 ? mkProjMode.x : (a == 1 ? mkProjMode.y : mkProjMode.z);
+	if (mode == 0) return best;
+	float size = dot(vec3(textureSize(volume, 0)), axis);
+	int n = min(int(floor(dot(mkProjHalf, axis) * size + 0.5)), 2048);
+	vec3 dv = axis / size;
+	float sgn = (mode == 2 && !isOverlay) ? -1.0 : 1.0;
+	const vec3 lum = vec3(0.299, 0.587, 0.114);
+	float bestV = sgn * (isOverlay ? best.a : dot(best.rgb, lum));
+	for (int i = -n; i <= n; i++) {
+		vec3 q = p + float(i) * dv;
+		float t = dot(q, axis);
+		if (i == 0 || t < 0.0 || t > 1.0) continue;
+		vec4 c = texture(tex, q);
+		float v = sgn * (isOverlay ? c.a : dot(c.rgb, lum));
+		if (v > bestV) { best = c; bestV = v; }
+	}
+	return best;
+}`;
+
+// Copy the values of the scalar, vector, sampler and mat4 uniforms of one program to another
+// (NiiVue sets some only once, e.g. the sampler units of the slice shader).
+function copyUniforms(gl, from, to) {
+  gl.useProgram(to);
+  const n = gl.getProgramParameter(from, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) {
+    const { name, type, size } = gl.getActiveUniform(from, i);
+    const loc = gl.getUniformLocation(to, name);
+    if (size !== 1 || loc === null) continue;
+    const value = gl.getUniform(from, gl.getUniformLocation(from, name));
+    if (type === gl.FLOAT) gl.uniform1f(loc, value);
+    else if (type === gl.FLOAT_VEC2) gl.uniform2fv(loc, value);
+    else if (type === gl.FLOAT_VEC3) gl.uniform3fv(loc, value);
+    else if (type === gl.FLOAT_VEC4) gl.uniform4fv(loc, value);
+    else if (type === gl.FLOAT_MAT4) gl.uniformMatrix4fv(loc, false, value);
+    else if ([gl.INT, gl.BOOL, gl.SAMPLER_2D, gl.SAMPLER_3D].includes(type)) gl.uniform1i(loc, Number(value));
+  }
+}
+
+// Rebuild the program of a NiiVue Shader object with its fragment source changed by
+// edit(frag); patterns: regexps that must all match the original fragment source.
+// Returns true when the new program is in place.
+function replaceFragment(gl, shader, label, patterns, edit) {
+  const sources = {};
+  for (const s of gl.getAttachedShaders(shader.program) ?? []) {
+    sources[gl.getShaderParameter(s, gl.SHADER_TYPE)] = gl.getShaderSource(s);
+  }
+  const vert = sources[gl.VERTEX_SHADER];
+  const orig = sources[gl.FRAGMENT_SHADER];
+  if (!vert || !orig || !patterns.every(re => re.test(orig))) {
+    console.warn(`mk-viewer3d: unknown NiiVue ${label} shader, not patched`);
+    return false;
+  }
+  const frag = edit(orig);
+  const program = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]]) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    gl.attachShader(program, s);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    console.warn(`mk-viewer3d: patched ${label} shader failed to link:`, gl.getProgramInfoLog(program));
+    gl.deleteProgram(program);
+    return false;
+  }
+  copyUniforms(gl, shader.program, program);
+  // same uniform lookup as NiiVue's Shader class
+  const uniforms = {};
+  for (const m of (vert + frag).matchAll(/uniform[^;]+[ ](\w+);/g)) {
+    uniforms[m[1]] = gl.getUniformLocation(program, m[1]);
+  }
+  gl.deleteProgram(shader.program);
+  shader.program = program;
+  shader.uniforms = uniforms;
+  return true;
+}
+
 // NiiVue's "slices in 3D" render shader draws only the background image on the three planes and
 // ray-casts overlays (masks) through the whole volume, so a mask shows up as a solid object.
 // Rewrite that shader so overlays are blended onto the planes only, as in the 2D slices.
 // The overlay colour at the plane hit is kept in ovPlane and composited "over" the background
 // after its opacity is applied, so masks stay visible when the background image is hidden.
-// If the shader text does not match (other NiiVue version), keep NiiVue's shader and warn.
+// Both are sampled with mkProject along the normal of the plane hit (the nearest of the three).
 const FRAG_OUT = /(\nout vec4 fColor;)/;
-const PLANE_HIT = /(\n\s*colAcc = texture\(volume, samplePos\.xyz\);)/;
+const PLANE_HIT = /\n(\s*)colAcc = texture\(volume, samplePos\.xyz\);/;
 const OVERLAY_PASS = /\/\/overlay pass/;
 const OVERLAY_ON_PLANE = `
 	float oa = ovPlane.a;
@@ -98,44 +156,25 @@ const OVERLAY_ON_PLANE = `
 	return; //overlay pass`;
 
 function patchSliceRenderShader(nv) {
-  const gl = nv.gl;
-  const shader = nv.renderSliceShader;
-  const sources = {};
-  for (const s of gl.getAttachedShaders(shader.program) ?? []) {
-    sources[gl.getShaderParameter(s, gl.SHADER_TYPE)] = gl.getShaderSource(s);
-  }
-  const vert = sources[gl.VERTEX_SHADER];
-  let frag = sources[gl.FRAGMENT_SHADER];
-  if (!vert || !frag || ![FRAG_OUT, PLANE_HIT, OVERLAY_PASS].every(re => re.test(frag))) {
-    console.warn("mk-viewer3d: unknown NiiVue slice render shader; masks are drawn as solids in 3D");
-    return;
-  }
-  frag = frag
-    .replace(FRAG_OUT, "$1\nvec4 ovPlane = vec4(0.0);")
-    .replace(PLANE_HIT, "$1\n\t\tovPlane = texture(overlay, samplePos.xyz);")
-    .replace(OVERLAY_PASS, OVERLAY_ON_PLANE);
+  return replaceFragment(nv.gl, nv.renderSliceShader, "slice render", [FRAG_OUT, PLANE_HIT, OVERLAY_PASS], frag => frag
+    .replace(FRAG_OUT, `$1\nvec4 ovPlane = vec4(0.0);${PROJECT_GLSL}`)
+    .replace(PLANE_HIT, "\n$1int mkAxis = dis == adis ? 2 : (dis == cdis ? 1 : 0);"
+                      + "\n$1colAcc = mkProject(volume, samplePos.xyz, mkAxis, false);"
+                      + "\n$1ovPlane = mkProject(overlay, samplePos.xyz, mkAxis, true);")
+    .replace(OVERLAY_PASS, OVERLAY_ON_PLANE));
+}
 
-  const program = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]]) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    gl.attachShader(program, s);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    console.warn("mk-viewer3d: patched slice render shader failed to link:", gl.getProgramInfoLog(program));
-    gl.deleteProgram(program);
-    return;
-  }
-  // same uniform lookup as NiiVue's Shader class; samplers are set later by nv.initRenderShader()
-  const uniforms = {};
-  for (const m of (vert + frag).matchAll(/uniform[^;]+[ ](\w+);/g)) {
-    uniforms[m[1]] = gl.getUniformLocation(program, m[1]);
-  }
-  gl.deleteProgram(shader.program);
-  shader.program = program;
-  shader.uniforms = uniforms;
+// NiiVue's 2D slice shader: background and overlays sampled with mkProject along the slice
+// normal (axCorSag 0 axial, 1 coronal, 2 sagittal = texture axis z, y, x).
+const SLICE_OUT = /(\nout vec4 color;)/;
+const SLICE_BACKGROUND = /vec4 background = texture\(volume, texPos\);/;
+const SLICE_OVERLAY = /ocolor = texture\(overlay, texPos\);/;
+
+function patchSliceShader(nv) {
+  return replaceFragment(nv.gl, nv.sliceMMShader, "2D slice", [SLICE_OUT, SLICE_BACKGROUND, SLICE_OVERLAY], frag => frag
+    .replace(SLICE_OUT, `$1${PROJECT_GLSL}`)
+    .replace(SLICE_BACKGROUND, "vec4 background = mkProject(volume, texPos, 2 - axCorSag, false);")
+    .replace(SLICE_OVERLAY, "ocolor = mkProject(overlay, texPos, 2 - axCorSag, true);"));
 }
 
 export async function createVolumeView(canvas, { layout = "hero", render3d = "planes", crosshair3d = false,
@@ -152,7 +191,11 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     dragAndDropEnabled: false,  // files are loaded through this module (see src/app.js)
   });
   await nv.attachToCanvas(canvas);
-  patchSliceRenderShader(nv);
+  // shaders that do the projection (both patches also fail only together with other NiiVue versions)
+  const projectionShaders = [
+    patchSliceRenderShader(nv) && nv.renderSliceShader,
+    patchSliceShader(nv) && nv.sliceMMShader,
+  ].filter(Boolean);
   nv.setMouseEventConfig({
     leftButton: { primary: DRAG_MODE.crosshair, withCtrl: DRAG_MODE.crosshair },
     rightButton: DRAG_MODE.windowing,
@@ -186,7 +229,7 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
                      scalar: null, ...props });
     updateColorbars();
     resetCrosshair3D();
-    nv.drawScene();
+    updateProjection();  // the slab depends on the background image
     return id;
   }
 
@@ -245,7 +288,6 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     name ??= fileName(src);
     const vol = await readVolume(src, { name, colormap, opacity });
     const id = addLayer("image", name, vol, { opacity, colormap });
-    if (projection.mode !== "off") applyProjection(getLayer(id));
     if (cal_min !== undefined || cal_max !== undefined) setLayer(id, { cal_min, cal_max });
     return id;
   }
@@ -256,7 +298,6 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     name ??= fileName(src);
     const vol = await readVolume(src, { name, colormap: color, opacity, cal_min: 0.5, cal_max: 1, trustCalMinMax: true });
     const id = addLayer("mask", name, vol, { opacity, colormap: color });
-    if (projection.mode !== "off") applyProjection(getLayer(id));
     return id;
   }
 
@@ -331,55 +372,58 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     if (layer.type === "model") nv.removeMesh(layer.obj);
     else nv.removeVolume(layer.obj);
     layers.delete(id);
-    originals.delete(layer.obj);
     updateColorbars();
     resetCrosshair3D();
-    nv.drawScene();
+    updateProjection();
   }
 
   // --- projection (MIP / MinIP) ----------------------------------------------------------
-  // Images and masks get the projected data (masks always MIP, so they cover the image's
-  // structures); the original data is kept and put back with mode "off". While a projection is
-  // on, the view shows one 2D slice of the projection axis; "off" restores the layout.
-  let projection = { mode: "off", axis: "axial", slabMM: Infinity };
-  const originals = new Map();  // NVImage -> copy of its original first frame
+  // Each slice plane (in 2D and on the 3D planes) shows the projection of a slab centred on it,
+  // along its normal: scrolling the slice moves the slab. Done in the patched shaders, so the
+  // data, the layout and the models stay as they are. One slab thickness for all planes.
+  let projection = { axial: "off", coronal: "off", sagittal: "off", slabMM: Infinity };
 
-  function applyProjection(layer) {
-    const vol = layer.obj;
-    const dims = vol.hdr.dims.slice(1, 4);
-    const nVox = dims[0] * dims[1] * dims[2];
-    if (!originals.has(vol)) originals.set(vol, vol.img.slice(0, nVox));
-    const src = originals.get(vol);
-    if (projection.mode === "off") {
-      vol.img.set(src);
-      originals.delete(vol);
-      return;
-    }
-    const a = Math.abs(vol.permRAS[PROJECTION_AXES[projection.axis]]) - 1;  // native voxel axis
-    const half = Number.isFinite(projection.slabMM)
-      ? Math.max(0, Math.round(projection.slabMM / vol.hdr.pixDims[a + 1] / 2))
-      : dims[a];
-    projectVolume(src, vol.img, dims, a, half, layer.type === "mask" || projection.mode === "MIP");
+  // extent in mm of the background image along the normal of a plane; 0: no image
+  function extentMM(plane) {
+    const vol = nv.volumes[0];
+    const a = PLANES.indexOf(plane) + 1;
+    return vol ? vol.dimsRAS[a] * vol.pixDimsRAS[a] : 0;
   }
 
-  // mode: "off" | "MIP" | "MinIP"; axis: "axial" | "coronal" | "sagittal";
-  // slabMM: slab thickness in mm (Infinity: the whole volume). Omitted options keep their value.
-  function setProjection({ mode = projection.mode, axis = projection.axis, slabMM = projection.slabMM } = {}) {
-    if (!PROJECTION_MODES.includes(mode)) throw new Error(`unknown projection: ${mode} (use ${PROJECTION_MODES.join(", ")})`);
-    if (!(axis in PROJECTION_AXES)) throw new Error(`unknown axis: ${axis} (use ${Object.keys(PROJECTION_AXES).join(", ")})`);
-    const wasOn = projection.mode !== "off";
-    projection = { mode, axis, slabMM: slabMM > 0 ? slabMM : Infinity };
-    for (const layer of layers.values()) if (layer.type !== "model") applyProjection(layer);
-    nv.updateGLVolume();
-    if (mode !== "off") nv.setSliceType(PROJECTION_VIEWS[axis]);
-    else if (wasOn) setLayout(currentLayout);
+  function updateProjection() {
+    const gl = nv.gl;
+    const modes = PLANES.map(p => PROJECTION_MODES.indexOf(projection[p]));
+    const half = PLANES.map(p => {
+      const extent = extentMM(p);
+      return Number.isFinite(projection.slabMM) && extent > 0 ? Math.min(1, projection.slabMM / 2 / extent) : 1;
+    });
+    for (const shader of projectionShaders) {
+      gl.useProgram(shader.program);
+      gl.uniform3i(shader.uniforms.mkProjMode, ...modes);
+      gl.uniform3f(shader.uniforms.mkProjHalf, ...half);
+    }
     nv.drawScene();
   }
 
-  let currentLayout = layout;
+  // axial, coronal, sagittal: "off" | "MIP" | "MinIP" - the projection on that plane;
+  // slabMM: slab thickness in mm (Infinity: the whole volume). Omitted options keep their value.
+  function setProjection(opts = {}) {
+    const next = { ...projection };
+    for (const p of PLANES) {
+      if (opts[p] === undefined) continue;
+      if (!PROJECTION_MODES.includes(opts[p])) throw new Error(`unknown projection: ${opts[p]} (use ${PROJECTION_MODES.join(", ")})`);
+      next[p] = opts[p];
+    }
+    if (opts.slabMM !== undefined) next.slabMM = opts.slabMM > 0 ? opts.slabMM : Infinity;
+    if (!projectionShaders.length && PLANES.some(p => next[p] !== "off")) {
+      console.warn("mk-viewer3d: projection needs the patched NiiVue shaders (see the warnings above)");
+    }
+    projection = next;
+    updateProjection();
+  }
+
   function setLayout(name) {
     if (!LAYOUTS.includes(name)) throw new Error(`unknown layout: ${name} (use ${LAYOUTS.join(", ")})`);
-    currentLayout = name;
     if (name === "3d") {
       nv.setSliceType(SLICE_TYPE.RENDER);
       return;
@@ -415,13 +459,8 @@ export async function createVolumeView(canvas, { layout = "hero", render3d = "pl
     crosshair3d: () => nv.opts.show3Dcrosshair,
     setProjection,
     projection: () => ({ ...projection }),
-    // extent in mm of the background image along an axis name (for a slab thickness slider); 0: no image
-    extentMM: axis => {
-      const vol = nv.volumes[0];
-      if (!vol) return 0;
-      const a = Math.abs(vol.permRAS[PROJECTION_AXES[axis]]) - 1;
-      return vol.hdr.dims[a + 1] * vol.hdr.pixDims[a + 1];
-    },
+    // extent in mm of the background image along the normal of a plane (for a slab slider); 0: no image
+    extentMM,
     // [{ id, name, type, visible, opacity, color, colormap, scalar, scalars, cal_min, cal_max, global_min, global_max }]
     //   color, scalar, scalars (point scalar names): models; a model with scalar = null has a solid colour
     //   cal_min, cal_max (brightness window), global_min, global_max (data range): images and masks
